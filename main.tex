@@ -1,0 +1,338 @@
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{pdflscape}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{xurl}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+\renewcommand{\arraystretch}{1.15}
+
+\title{34MLS -- Machine Learning in Science\\Assignment 2\\Machine Learning Properties of Polygonal Fences}
+\author{Teacher: dr. A. Corbetta (\href{mailto:a.corbetta@tue.nl}{a.corbetta@tue.nl})}
+\date{Deadline: 13-March-2026 23:59}
+
+\begin{document}
+
+\maketitle
+
+Reports/codes uploaded on canvas must follow the template provided and must state the following in the beginning: students names, id, group name and group number. Content that is not readable with naked eye will not count. A contributor statement is required --- check below. The Kaggle group names should match ``group xx''. In case these are missing, the final grade will be reduced by 0.5/10.
+
+\section*{Introduction}
+
+We consider a string of $N$ fence panels, $N \in \{5,7,9\}$, flexibly connected (Figure~\ref{fig:fences}). The panels in the string come with assigned lengths
+\[
+l_0, l_1, \ldots, l_{N-1}, \qquad l_j > 0 \text{ for all } j, \qquad N \in \{5,7,9\}.
+\]
+
+You can close the fence by joining the first and last panels together, thereby enclosing an area (Figure~\ref{fig:fences}). When enclosing the maximum area, the joints between the fence panels lay on a circle (see Figure~\ref{fig:fences}). The area enclosed by the fence can therefore contain or not contain the center of the circle. These cases are henceforth referred to as Center-Enclosing (CE) and Non-Center-Enclosing (NCE) fences.
+
+You have to design, code, and analyze neural network models that succeed in these tasks:
+\begin{enumerate}[label=\textbf{T\arabic*:}, leftmargin=2.2cm]
+    \item predict whether a fence is CE or NCE, properly exploiting the symmetries of the problem;
+    \item predict the maximum area, $A_{\max} > 0$, that can be enclosed by such a fence, properly exploiting the symmetries of the problem.
+\end{enumerate}
+
+\textbf{Remarks.}
+\begin{itemize}
+    \item In math lingo, a polygon whose corners lay on a circle is called a cyclic polygon.
+    \item We are interested only in the numeric value of the maximum area that can be enclosed by the fence panels or whether it is CE/NCE.
+    \item We are not interested in the final position of the fence elements.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fence_figure1_only.png}
+    \caption{(I) A string of $N=7$ panels of lengths $l_0,l_1,\ldots,l_6$. (II) The panels are joined together to enclose an area $A$. (III) The same fence pieces organized to enclose the maximum area $A_{\max}$. Note that the fence in this case is center enclosing, CE. (IV) A fence enclosing a maximum area which, conversely, is not including the center of the circle, NCE.}
+    \label{fig:fences}
+\end{figure}
+
+\section*{Dataset}
+
+You are provided with 15,000 training samples $(l_0,l_1,\ldots,l_{N-1})$, along with their corresponding
+\[
+A_{\max} = A_{\max}(l_0,l_1,\ldots,l_{N-1})
+\]
+and an indication of whether each sample is CE. This dataset is available online on the Kaggle competition page. The training samples are split over three files. An example of the annotated data provided is shown below for the case of $N=5$; the other two files follow the same data structure.
+
+\begin{table}[H]
+\centering
+\begin{minipage}[t]{0.58\textwidth}
+\centering
+\caption{Input values ($N=5$)}
+\begin{tabular}{cccccc}
+\toprule
+id & $l_0$ [m] & $l_1$ [m] & $l_2$ [m] & $l_3$ [m] & $l_4$ [m] \\
+\midrule
+0 & 0.499503 & 0.065497 & 1.843756 & 0.732572 & 0.981077 \\
+1 & 0.175849 & 0.180888 & 0.303255 & 1.308325 & 0.746025 \\
+2 & 1.932769 & 0.835057 & 0.144123 & 0.880181 & 1.531581 \\
+3 & 1.695199 & 0.333978 & 0.830184 & 0.766137 & 1.818279 \\
+4 & 0.215749 & 1.996447 & 1.810126 & 0.226515 & 0.314812 \\
+5 & 0.847507 & 1.894844 & 0.362044 & 1.031331 & 1.341347 \\
+6 & 1.455852 & 0.853479 & 1.589345 & 1.215760 & 0.616895 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.16\textwidth}
+\centering
+\caption{Output values T1}
+\begin{tabular}{cc}
+\toprule
+CE [$-$] \\
+\midrule
+0 \\
+0 \\
+1 \\
+1 \\
+0 \\
+1 \\
+1 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.18\textwidth}
+\centering
+\caption{Output values T2}
+\begin{tabular}{cc}
+\toprule
+$A_{\max}$ [m$^2$] \\
+\midrule
+0.685653 \\
+0.178844 \\
+1.587378 \\
+1.724551 \\
+0.700643 \\
+1.804311 \\
+2.143518 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+\textbf{Kaggle links.} Both tasks T1 and T2 underlie, individually, Kaggle competitions. The links are below.
+\begin{itemize}
+    \item public link T1: \url{https://www.kaggle.com/competitions/is-polygonal-fence-center-enclosing-25-26}
+    \item public link T2: \url{https://www.kaggle.com/competitions/maximum-area-enclosed-by-a-polygonal-fence-25-26}
+    \item private key T1: \url{https://www.kaggle.com/t/340bbf6f2d814f988447da8ce42fb8f0}
+    \item private key T2: \url{https://www.kaggle.com/t/92724bed56f24f758229517e31a21df6}
+\end{itemize}
+
+\section*{Kaggle Information}
+
+\subsection*{Files}
+
+\begin{itemize}
+    \item \texttt{kaggle train 5 fences.csv} --- the training dataset with 5 fences to train your data on.
+    \item \texttt{kaggle train 7 fences.csv} --- the training dataset with 7 fences to train your data on.
+    \item \texttt{kaggle train 9 fences.csv} --- the training dataset with 9 fences to train your data on.
+    \item \texttt{kaggle hidden test fences.csv} --- the secret test dataset, a combination of data with 5, 7, and 9 fences. Use it to make your prediction for CE in T1 and area in T2.
+    \item \texttt{sample submission classification fence.csv} --- a sample submission file in the correct format for T1.
+    \item \texttt{sample submission regression fence.csv} --- a sample submission file in the correct format for T2.
+\end{itemize}
+
+In the Kaggle files, you will find files with column names that have the following meaning: \texttt{id} --- Identifier; numbers 0 to 8 --- the fence lengths $(l_0,l_1,\ldots,l_8)$; \texttt{area} --- the area of the largest polygon $A_{\max}$; \texttt{CE} --- 1 if the largest polygon is CE, 0 if it is NCE.
+
+\subsection*{Submission Format}
+
+The headers of the submission should be \texttt{id} and \texttt{prediction}, with the latter being a prediction whether each sample is CE for T1, and the prediction of $A_{\max}$ for T2.
+
+\textbf{Note:} For T1, ensure that both the \texttt{id} and \texttt{prediction} are in integer format. Specifically, the \texttt{id} should be in the format 1 (not 1.0), and the \texttt{prediction} should be 0 or 1 (not 0.0 or 1.0). For T2 just the \texttt{id} column should be in integer format.
+
+\begin{table}[H]
+\centering
+\begin{minipage}[t]{0.35\textwidth}
+\centering
+\caption{Example submission format T1}
+\begin{tabular}{cc}
+\toprule
+id & prediction \\
+\midrule
+0 & 0 \\
+1 & 0 \\
+2 & 1 \\
+\ldots & \ldots \\
+44999 & 0 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.35\textwidth}
+\centering
+\caption{Example submission format T2}
+\begin{tabular}{cc}
+\toprule
+id & prediction \\
+\midrule
+0 & 12.34\ldots \\
+1 & 15.67\ldots \\
+2 & 8.90\ldots \\
+\ldots & \ldots \\
+44999 & 24.10\ldots \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+\section*{Deliverables}
+
+Working in groups of 3 (max 4) people, you are expected to deliver the following by the deadline 13-March-2026 23:59:
+\begin{itemize}
+    \item A report, in paper format (\texttt{.pdf}), of maximum 7 pages and following the provided IEEE template: \url{https://www.overleaf.com/read/fspnzvzrsgyh#3f5dd8}. Click on ``Menu'' $\rightarrow$ ``Copy project'' to copy the template in your personal Overleaf directory.
+
+    The report should contextualize the problem with a brief introduction. Subsequently, it should report on the theory, formal derivations, and salient parts of codes following the guidelines below. A short conclusion and bibliographic references should also be included. The report should be self-standing (a peer that did not read this instructions document should be able to read and understand it), but can point to the appendix for additional content.
+
+    \item A Jupyter notebook serving as an appendix, including the complete code (both as \texttt{.ipynb} and \texttt{.pdf}).
+    \item Participation in the Kaggle competition with at least one submission. Note that the performance of the model in the competition will determine part of the score.
+    \item Late submissions will be penalized.
+    \item Contribution statement: each report must include a short description of which members of the group did contribute to which part.
+\end{itemize}
+
+\section*{Pt1. Problem analysis: demonstrate ability to translate the theory}
+
+\subsection*{A. Tasks T1 and T2 as learning problems}
+
+Define tasks T1 and T2 as machine learning problems in the context of the operational definition of T. Mitchell (1997). Elucidate the conceptual differences between them. The fact that the number of edges of the fence is non-constant poses a challenge that can be addressed in different ways: discuss different strategies.
+
+\subsection*{B. Dimensionality, scaling, and homogeneity}
+
+Analyze dimensionality, scaling, and homogeneity connected with the tasks T1 and T2.
+
+\begin{enumerate}[label=\arabic*.]
+    \item Which tasks can be framed in dimensionally homogeneous terms? Which tasks can be framed in dimensionless terms? Be exhaustive.
+    \item Visualize the dataset starting from basic statistical properties.
+    \item Which symmetries (invariance, equivariance) do the dimensionally homogeneous and dimensionless problem formulations have?
+    \item What invariance property does the system have with respect to the input data? Can you write the symmetry (group) actions on the input data for which $A_{\max}$ and/or the CE/NCE property remain unchanged? How to characterize the symmetry group formally? How does the group scale with the number of edges?
+
+    \textit{Hint:} carefully reflect on the implications of cyclic polygonality.
+    \item Leveraging all the symmetries of the problem, write explicitly in which ways the tasks T1--T2 can be phrased as learning problems. What loss functions are appropriate and why?
+\end{enumerate}
+
+\subsection*{C. Invariance and equivariance}
+
+Which symmetry properties can be respected in neural networks designed to solve T1 and T2?
+\begin{itemize}
+    \item Disambiguating the symmetry, ``hardwiring'' it, or augmenting the data? Describe these three approaches and how they could be implemented to address the problem.
+    \item Describe formally using diagrams simple neural networks suited for problems T1--T2. Integrate all your considerations in terms of dimensionality and symmetry.
+\end{itemize}
+
+\section*{Pt2. Python implementation}
+
+\subsection*{D1. Pytorch networks}
+
+Design, code, and train at least one neural network to solve T1 and one to solve T2. Use pytorch. Show unambiguously that your networks generalize through the learning process and achieve good accuracy.
+
+\subsection*{D2. Numpy network from assignment 1}
+
+Considering the numpy network you established in the first assignment, comment on which edits would be necessary to solve T1 and T2. Implement them at least for one of the two learning problems. Compare the performance with your Pytorch implementation, e.g. in terms of training time for the same amount of epochs and achieved accuracy.
+
+\textbf{Note:} a fully fledged training of your numpy networks with good accuracy is required only for grade 9 and above in the D-E-F section.
+
+\subsection*{E. Kaggle competition}
+
+Use your networks to compete on Kaggle. Based on a benchmark test set, Kaggle will score your output for T1 using prediction accuracy (ACC) as a metric and for T2 using a MAPE metric. Remember, the following hold
+\[
+\mathrm{ACC} = \frac{\#\text{Correct predictions}}{|\mathrm{Dataset}|},
+\qquad
+\mathrm{MAPE} = \frac{100}{|\mathrm{Dataset}|}\sum_i \frac{\left|A_{\max}^{(i)} - A_{\max,\mathrm{pred}}^{(i)}\right|}{\left|A_{\max}^{(i)}\right|}.
+\]
+
+\subsection*{F. Symmetry-aware vs non-symmetry-aware training}
+
+Compare the network performance when trained with a dataset with/without respecting symmetries.
+
+\section*{Pt3. Universal approximation results}
+
+\subsection*{G. Qualitative discussion}
+
+Report in qualitative terms the statement behind the universal approximation theorem for shallow and deep neural networks. When and how do you expect the approximation provided with the neural network to improve? Practically, will it improve indefinitely?
+
+\subsection*{H. Empirical verification}
+
+Check empirically the validity of the universal approximation theorem by systematically altering the number of parameters in networks that solve (at least) T2.
+
+Study how the number of parameters influences the accuracy of the prediction. You can, for instance, gradually reduce the width of your layers and plot how the performance decreases.
+
+Get stable trends by training multiple times (with the same amount of weights) and reporting the average performance and fluctuations.
+
+\section*{A challenge for more advanced python/pytorch users}
+
+It is possible, and recommended to first-time users of pytorch, to solve this assignment by embedding the various symmetries by mixing different strategies. However, all the symmetries of the problem can be hardwired in a feedforward neural network architecture.
+
+How?
+
+You are welcome to solve the assignment using also this strategy and compare results.
+
+\textbf{In case of content that is retained ambiguous, possibly AI-generated, and/or non-original, the teachers reserve the right to discuss with the group, and regrade the assignment accordingly.}
+
+\section*{Grading Rubric for tasks A--E reported in the previous page}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{0.08\textwidth} >{\raggedright\arraybackslash}p{0.23\textwidth} >{\raggedright\arraybackslash}p{0.23\textwidth} >{\raggedright\arraybackslash}p{0.20\textwidth} >{\raggedright\arraybackslash}p{0.20\textwidth}}
+\toprule
+\textbf{Criteria} & \textbf{Excellent 10} & \textbf{Good (9--8)} & \textbf{Fair (7--6)} & \textbf{Unsatisfactory ($<5.5$)} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Criteria} & \textbf{Excellent 10} & \textbf{Good (9--8)} & \textbf{Fair (7--6)} & \textbf{Unsatisfactory ($<5.5$)} \\
+\midrule
+\endhead
+
+A (5\%) &
+All the required points are addressed at highest scientific quality level in terms of correctness, usage of formalism, and visualization. Given the arbitrary number of sides, proposes different ways in which T1 and T2 can be positioned as learning problems and reasons on the differences in terms, e.g. of complexity. &
+Describe formally T1 and T2 as learning problems, elucidating their differences. &
+Visible attempt of addressing all the points is missing OR fails in identifying the different nature of T1 and T2 as learning problems. &
+\\
+
+B (15\%) &
+All the required points are addressed at highest scientific quality level in terms of correctness, usage of formalism, and visualization. Identifies all the symmetries of the problem, making exhaustive cases on how these reflect on dimensionally homogeneous and/or dimensionless learning problems. Explains correctly the physical intuition behind the chosen loss functions. Uses proper formalism. &
+Replies correctly to the questions in point B in qualitative terms with visible attempt of using the adequate formalism properly. Provides minimal visualization of the dataset. &
+Visible attempt of addressing all the points is missing OR lacks in reporting in general about the concepts of invariance and equivariance. &
+\\
+
+C (10\%) &
+All the required points are addressed at highest scientific quality level in terms of correctness, usage of formalism, and visualization. Identifies properly the most effective methods for respecting the symmetry in the current problem; argues about different architectural choices. Shows how mathematical statements naturally map into the network architecture. &
+Reports correctly on the methods to respect symmetries in a neural network discussed during the lecture. For each symmetry of the problem identifies a method to have a neural network respecting it. Draws properly structured neural networks to solve problems T1--T2 (size, activation function), highlighting the differences between T1 and T2. &
+Visible attempt of addressing all the points is missing OR lacks in reporting, in general terms, yet correctly on methods to respect symmetry when training/designing a neural network. &
+\\
+
+D--E--F (25\%) &
+Presents and compares multiple choices of codes solving T1--T2. Addresses effectively the issue repeating the training several times. Compares pytorch and numpy implementations exhaustively. &
+Presents a correct, concise and documented code dealing with symmetries, defines and trains neural networks for T1--T2 in pytorch. Compares exhaustively the performance of a neural network trained with and without respecting invariances. Makes an effective selection of code snippets and figures for the report. Adapts a numpy network to train on either T1 or T2. Note: long-term training of the numpy network is required for grades 9 and above. &
+Presents a readable code (most important snippets included in the report) with correctly defined neural networks. Evidences successful training. Shows how including more structure benefits the learning. Comments on which adaptations of the numpy code of assignment 1 would be necessary. &
+Lacks in designing a code to prepare the dataset to respect invariances and/or lacks in the comparison of the performance of a neural network trained with and without respecting invariances. Network code is absent, or clearly unrelated with the problem (improper sizes e.g. input/output). There is no attempt at showcasing the training quality. \\
+
+\bottomrule
+\end{longtable}
+
+\section*{Grading Rubric, cont'd}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.14\textwidth} >{\raggedright\arraybackslash}p{0.68\textwidth} >{\raggedright\arraybackslash}p{0.14\textwidth}}
+\toprule
+\textbf{Criteria} & \textbf{Thresholds / Description} & \textbf{Unsatisfactory} \\
+\midrule
+E (5\%) & 10: ACC $> 0.996$ & 0: ACC below the threshold, no attendance to the Kaggle competition or breaks the rules \\
+E (15\%) & 10: MAPE $< 0.01$; 9: MAPE $< 0.15$; 8: MAPE $< 0.30$; 7: MAPE $< 0.50$; 6: MAPE $< 0.80$ & Absent MAPE, no attendance to the Kaggle competition or breaks the rules \\
+G--H (15\%) & All the required points are addressed at highest scientific quality level in terms of correctness, usage of formalism/code, and visualization. Discuss performance scaling with respect to different ways of varying the parameters through a well written code and illustrative plotting. Reports how average performance scales with the parameters; makes a case on overfitting issues. Uses extensive statistics to disentangle the average training behavior and the fluctuations. & Visible attempt of addressing all the points is missing OR lacks in reporting a qualitative description of the universal approximation theorem \\
+Report quality (10\%) & Clear, consistent, readable, good layout, proper language and grammar & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
