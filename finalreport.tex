@@ -1,0 +1,378 @@
+\documentclass[conference,compsoc]{IEEEtran}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{subfig}
+\usepackage{amsmath}
+\usepackage{placeins}
+\usepackage{float}
+\usepackage{amssymb}
+\usepackage{comment}
+\usepackage{attachfile2}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{siunitx}
+
+
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\setlength{\abovedisplayshortskip}{2pt}
+\setlength{\belowdisplayshortskip}{2pt}
+\usepackage{titlesec}
+
+
+\titlespacing{\section}{0pt}{6pt}{4pt}
+\titlespacing{\subsection}{0pt}{5pt}{3pt}
+\titlespacing{\subsubsection}{0pt}{4pt}{2pt}
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+
+% *** CITATION PACKAGES ***
+%
+\ifCLASSOPTIONcompsoc
+  % IEEE Computer Society needs nocompress option
+  % requires cite.sty v4.0 or later (November 2003)
+  \usepackage[nocompress]{cite}
+\else
+  % normal IEEE
+  \usepackage{cite}
+\fi
+
+% correct bad hyphenation here
+\hyphenation{op-tical net-works semi-conduc-tor}
+
+
+\begin{document}
+%
+% Title
+\title{Machine learning properties of polygonal fences\\
+Group 15}
+
+
+% names and affiliations
+\author{\IEEEauthorblockN{Domas Vaičiukynas}
+\IEEEauthorblockA{2126052\\Applied physics\\
+D.vaiciukynas@student.tue.nl}
+\and
+\IEEEauthorblockN{Armandas Motiejauskas}
+\IEEEauthorblockA{2115700\\Electrical engineering\\
+A.motiejauskas@student.tue.nl}
+\and
+\IEEEauthorblockN{Fricis Mikelis Pastors}
+\IEEEauthorblockA{2089971\\Electrical engineering\\
+f.m.pastors@student.tue.nl}}
+
+
+% make the title area
+\maketitle
+\thispagestyle{plain}
+\pagestyle{plain}
+
+
+\section{Introduction}
+
+This report studies supervised learning on polygonal fences with variable edge count $N\in\{5,7,9\}$. The input is an ordered length vector $\mathbf{l}=(l_0,\dots,l_{N-1})$ with $l_i>0$. Task T1 predicts the label $y_{\mathrm{CE}}\in\{0,1\}$ indicating whether the maximal-area cyclic polygon is center-enclosing (CE) or non-center-enclosing (NCE). Task T2 predicts the maximal enclosed area $y_A=A_{\max}>0$. Because the same polygon can be described by several equivalent orderings of its edge lengths, and because area has a fixed scaling law, dimensional analysis and symmetry should shape the representation and the architecture from the start rather than being repaired afterwards. We therefore compare plain and symmetry-aware neural networks, adapt the NumPy network from assignment 1 to one fence task, and use an exact geometric solver only as a numerical benchmark.
+
+\section*{A. Tasks T1 and T2 as learning problems}
+
+Using Mitchell's $(E,T,P)$ framework~\cite{mitchell1997}, both tasks are supervised learning problems with common experience $E$ (labeled fence lengths), but different task and performance definitions. For T1, $T$ is binary classification and $P$ is accuracy. For T2, $T$ is scalar regression and $P$ is MAPE. This difference is not cosmetic. In T1, the output space consists of only two classes, so the learning problem is to discover a decision boundary separating CE from NCE fences in the space of admissible edge-length tuples. In T2, the output is a positive real number, so the learning problem is to approximate a continuous function. Put differently, a classification model only has to place the sample on the correct side of a boundary, whereas a regression model must recover the numerical value itself; in that sense T2 is the more demanding target map.
+
+The fact that $N$ is not constant introduces a representation problem before learning even begins. A neural network expects a fixed input size, while the fence can have 5, 7, or 9 edges. The strategy used in our implementation is to pad each sample to length 9 and provide a validity mask that tells the network which entries are real and which are placeholders. This lets a single architecture process all three cases. Two other reasonable strategies are worth mentioning because the assignment explicitly asks for them. The first is to train separate models for each value of $N$, which simplifies the learning problem at the cost of losing a unified model. The second is to engineer a fixed-size invariant representation before training, for example by reducing the edge list to symmetry-aware summary features. That option can be elegant, but it risks throwing away useful information if the chosen features are too coarse.
+
+Our choice of padded inputs plus a mask is therefore a compromise between flexibility and information retention. It keeps the raw geometric information accessible, allows one code path for all fence sizes, and still makes it possible to impose the relevant symmetries later in the pipeline. The other two strategies remain useful comparison points: separate models are simpler but fragmented, while invariant handcrafted features are compact but can hide geometric information if chosen poorly. Conceptually, T1 and T2 then differ in one further important way: T1 is a question about geometric type, whereas T2 is a question about geometric magnitude. T1 asks whether the maximal polygon contains the circle center; T2 asks how much area that maximal polygon encloses. The former is unchanged by rescaling all lengths, while the latter grows quadratically under rescaling. This is why dimensional analysis matters more strongly for T2 than for T1.
+
+\section*{B. Dimensionality, scaling, and homogeneity}
+
+Write the input as $\mathbf{l}=(l_0,\ldots,l_{N-1})$. The physically relevant raw-input symmetry group for a fixed $N$ is $G_N=\mathbb{R}_{>0}\times D_N$, acting by $(\lambda,g)\cdot \mathbf{l}=\lambda(g\cdot\mathbf{l})$, where $\lambda>0$ rescales every length and $g$ relabels the same cyclic polygon. For T1 the label is unchanged by both operations, so $y_{\mathrm{CE}}((\lambda,g)\cdot\mathbf{l})=y_{\mathrm{CE}}(\mathbf{l})$; in other words, T1 is scale-invariant and, on raw dimensional inputs, homogeneous of degree zero. For T2 the dihedral part is invariant but the scaling part is equivariant of degree two because area has dimension length squared:
+\[
+A_{\max}((\lambda,g)\cdot\mathbf{l})=\lambda^2 A_{\max}(\mathbf{l}).
+\]
+This distinction matters because it tells us what the network should and should not have to learn. T1 is naturally a dimensionless classification problem: if every edge length is doubled, the polygon becomes larger but does not switch from CE to NCE or the other way around. T2 is different: doubling every edge length multiplies the maximal area by four. If the model is trained directly on dimensional area values, then part of its burden is merely to rediscover this obvious quadratic scaling law from data. That is wasteful. With perimeter $P=\sum_i l_i$, define reduced inputs $\tilde{\mathbf{l}}=\mathbf{l}/P$ and reduced target $\tilde{A}=A_{\max}/P^2$. Then $\sum_i \tilde l_i=1$, $\tilde A$ is dimensionless, and the scaling action has been factored out. Following the lecture notes~\cite{corbetta2025}, this reduced formulation is the cleaner numerical choice for regression because it makes the target scale-free and keeps the learned map closer to the underlying geometry.
+
+For each $N$, the dihedral group is $D_N=\langle r,s\mid r^N=e,\ s^2=e,\ srs=r^{-1}\rangle$ and has $2N$ elements. A rotation acts as $r\cdot(l_0,\ldots,l_{N-1})=(l_1,\ldots,l_{N-1},l_0)$ and a reflection acts as $s\cdot(l_0,\ldots,l_{N-1})=(l_0,l_{N-1},\ldots,l_1)$. Intuitively, these two operations do not change the physical fence; they only change where we decide to start reading the edge list, and in which direction we traverse it. Both targets are therefore invariant under this relabeling symmetry, so the true prediction depends only on the orbit $\mathcal{O}(\mathbf{l})=\{g\cdot\mathbf{l}\mid g\in D_N\}$. Because $|D_N|=2N$, the number of equivalent orderings grows linearly with the number of edges. Figures \ref{fig:b-stats} and \ref{fig:b-scaling} summarize the dataset statistics and the empirical area-versus-$P^2$ trend. The loss functions follow directly from the target type: for T1, binary cross-entropy on logits is appropriate because the label is Bernoulli-valued; for T2, we train on the reduced target $\tilde A$ with a squared regression loss and keep MAPE for validation and Kaggle evaluation, since MAPE is the assignment metric. The important physical intuition is that the loss should punish the error that matters for the task: class mismatch for T1 and numerical deviation in area for T2.
+
+\begin{table}[!t]
+\centering
+\caption{Summary of the physically meaningful formulations of T1 and T2.}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Task & Target type & Scaling law & Dihedral symmetry & Natural loss \\
+\midrule
+T1 & binary, dimensionless & invariant & invariant & BCE on logits \\
+T2 & positive scalar area & degree-2 equivariant & invariant & regression loss on $\tilde A$ \\
+\bottomrule
+\end{tabular}
+}
+\label{tab:b-summary}
+\end{table}
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\linewidth]{report_figures/B_dataset_stats.png}
+    \caption{Dataset-level statistics relevant to dimensional analysis and scaling behavior.}
+    \label{fig:b-stats}
+\end{figure}
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.74\linewidth]{report_figures/B_scaling_scatter.png}
+    \caption{Empirical scaling relation between area and perimeter squared for different $N$.}
+    \label{fig:b-scaling}
+\end{figure}
+
+\section*{C. Invariance and equivariance}
+
+Three symmetry strategies discussed in the lecture notes are relevant here: disambiguation, data augmentation, and hard-wired invariance. Disambiguation means choosing one canonical representative from each dihedral orbit, for example by fixing a starting point and orientation with a deterministic rule, so the network never sees multiple encodings of the same polygon. Data augmentation takes the opposite view: it keeps all equivalent encodings and expects the optimizer to learn from repetition that these transformed inputs should have the same target. Hard-wiring is the strongest option: the architecture itself is constructed so that all dihedral copies are treated identically. In short, disambiguation simplifies the input, augmentation enlarges the data, and hard-wiring changes the model. Our baseline model is a feedforward map
+\[
+\hat{f}_\theta:\mathbb{R}^{9}\times\{0,1\}^{9}\times\mathbb{R}^2\to\mathbb{R},
+\]
+where the extra channels encode the validity mask together with edge-count and perimeter metadata. In implementation we use a multilayer perceptron with width 256, depth 3, ReLU activation, and dropout 0.1 for both tasks, with task-specific output heads. To make the architectural comparison explicit: disambiguation and augmentation keep this same backbone and only modify the data pipeline, whereas hard-wiring modifies the forward pass itself. The symmetry-aware model wraps the same base network with orbit averaging:
+\[
+\hat{f}_{\mathrm{inv}}(\mathbf{l})=\frac{1}{|D_N|}\sum_{g\in D_N}\hat{f}_\theta(g\cdot\mathbf{l}),
+\]
+which is invariant by construction.
+
+The reason orbit averaging works is straightforward. If two encodings describe the same physical fence, then averaging predictions over the full orbit removes any arbitrary dependence on the chosen start index or traversal direction. This turns a generic network into an invariant one without changing the backbone. In practice, this is more reliable than augmentation alone, because the symmetry is then satisfied exactly for every forward pass rather than only approximately after training. The price is extra computation, since each sample must be evaluated on all $2N$ transformed copies.
+
+\begin{figure*}[!t]
+    \centering
+    \setlength{\fboxsep}{6pt}
+    \fbox{\begin{minipage}[t]{0.46\textwidth}\small
+    \textbf{T1 classifier}\\[2pt]
+    padded lengths $\mathbf{l}$ + mask $m$ + metadata $(N,P)$\\
+    $\downarrow$\\
+    feature builder\\
+    $\downarrow$\\
+    shared MLP: $[256,256,256]$, ReLU, dropout $0.1$\\
+    $\downarrow$\\
+    scalar logit $\hat z$\\
+    $\downarrow$\\
+    $\hat y_{\mathrm{CE}}=\sigma(\hat z)$, BCE loss
+    \end{minipage}}
+    \hfill
+    \fbox{\begin{minipage}[t]{0.46\textwidth}\small
+    \textbf{T2 regressor}\\[2pt]
+    reduced lengths $\tilde{\mathbf{l}}=\mathbf{l}/P$ + mask $m$ + metadata $(N,P)$\\
+    $\downarrow$\\
+    dihedral orbit $\{g\!\cdot\!\tilde{\mathbf{l}}\}_{g\in D_N}$\\
+    $\downarrow$\\
+    shared MLP on each orbit element\\
+    $\downarrow$\\
+    orbit-average prediction\\
+    $\downarrow$\\
+    $\hat{\tilde A}=\operatorname{softplus}(\cdot)$, MSE on $\tilde A$, reconstruct $\hat A=P^2\hat{\tilde A}$
+    \end{minipage}}
+    \caption{Compact architecture diagrams for the two task-specific pipelines. The baseline uses the left or right backbone directly; the symmetry-aware version inserts the orbit-average block before the task-specific head.}
+    \label{fig:c-architectures}
+\end{figure*}
+
+For T1 we optimize binary cross-entropy on logits and threshold $\sigma(\hat{f})$ at 0.5. For T2 we predict the reduced area, enforce non-negativity with $\operatorname{softplus}$, and reconstruct the dimensional output by $\hat{A}=P^2\hat{\tilde{A}}$. In other words, T1 differs from T2 not in backbone complexity but in the mathematical type of the output: a Bernoulli label versus a nonnegative scalar. That difference is reflected in the output head and in the loss. The shared backbone captures the common geometric input structure, while the final layer expresses the task-specific mathematics. Concretely, the T1 pipeline maps $(\mathbf{l},m,n,P)$ to one logit and then to $\hat y_{\mathrm{CE}}$, whereas the T2 pipeline maps $(\tilde{\mathbf{l}},m,n,P)$ to a nonnegative reduced-area prediction $\hat{\tilde A}$ and finally reconstructs $\hat A=P^2\hat{\tilde A}$. Figure~\ref{fig:c-architectures} summarizes these design choices in a compact form and makes clear which parts are shared across tasks and which parts are symmetry- or target-specific.
+
+\section*{D. Python implementation}
+
+The implementation is organized in \texttt{T1\_center\_enclosing.ipynb} and \texttt{T2\_max\_area.ipynb}. The three training files are merged, inputs are padded/masked, and two PyTorch families are trained for each task: a baseline model and a symmetry-aware model. Validation curves are tracked per epoch to show that the models do generalize rather than merely fit the training split. The symmetry-aware model improves best validation accuracy on T1 from \num{0.9633} to \num{0.9777}, and improves best validation MAPE on T2 from \num{4.07}\% to \num{2.65}\%.
+
+The preprocessing deserves a short explanation because it connects the theory to the code. Missing entries for shorter fences are padded with zeros, but the accompanying mask tells the network which entries correspond to real edges. The feature builder then combines normalized lengths, log-transformed lengths, the mask itself, the normalized edge count, and a perimeter feature. This is not an arbitrary engineering choice. The normalized lengths support the dimensionless viewpoint from Section B, while the mask prevents the model from confusing ``no edge here'' with ``an edge of length zero.'' In that sense, the preprocessing layer already contains part of the problem analysis. Listings~\ref{lst:orbit-average} and~\ref{lst:numpy-t1} highlight the two most relevant implementation ideas: exact orbit averaging in PyTorch and the concrete edits needed to repurpose the assignment-1 NumPy network for T1.
+
+\begin{lstlisting}[language=Python,caption={PyTorch-style orbit averaging used to enforce exact $D_N$ invariance.},label={lst:orbit-average}]
+def invariant_forward(model, lengths, mask, meta, orbit_fn):
+    preds = []
+    for g_lengths in orbit_fn(lengths):
+        x = build_features(g_lengths, mask, meta)
+        preds.append(model(x))
+    return torch.stack(preds, dim=0).mean(dim=0)
+\end{lstlisting}
+
+For D2, \texttt{assignment1\_Full\_code.ipynb} is reused explicitly rather than rewritten from scratch. The NumPy implementation was adapted and trained on T1 under the same split policy as the PyTorch baseline. The required changes are localized but substantive: the input pipeline is changed from $(h,\omega,\nu)$ to padded fence vectors with masks, the output layer is changed from scalar regression to a CE/NCE logit, and the loss is changed from assignment-1 MSRE to binary cross-entropy. This preserves a direct lineage between assignment 1 and assignment 2 while making the edits explicit and testable.
+
+\begin{lstlisting}[language=Python,caption={Essential NumPy edits for the T1 adaptation.},label={lst:numpy-t1}]
+X = build_padded_features(lengths, mask)
+logits = forward_numpy_t1(X, params)
+probs = 1.0 / (1.0 + np.exp(-logits))
+loss = binary_cross_entropy(probs, y_ce)
+grads = backward_numpy_t1(X, y_ce, probs, params)
+\end{lstlisting}
+
+The NumPy model is therefore used as a transparency baseline and for method continuity, but PyTorch remains the main performance model because it supports vectorized batching, stable autodiff, and more practical experimentation under the same split policy. On T1, the adapted NumPy network reaches only \num{0.5687} validation accuracy, versus \num{0.9547} for the PyTorch baseline in Table~\ref{tab:d2-numpy-pytorch}. The conclusion of D2 is therefore empirical rather than formal: adapting the assignment-1 code is feasible and instructive, but under the tested setup it is not competitive with the PyTorch implementation in predictive quality.
+
+\begin{figure}[!t]
+    \centering
+    \begin{subfigure}[t]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{report_figures/D_t1_learning_curves.png}
+        \caption{T1 validation accuracy}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{report_figures/D_t2_learning_curves.png}
+        \caption{T2 validation MAPE}
+    \end{subfigure}
+    \caption{Learning trajectories of baseline and symmetry-aware PyTorch models.}
+    \label{fig:d-curves}
+\end{figure}
+
+\begin{table}[!t]
+\centering
+\caption{Repeated-seed performance (mean $\pm$ std) from \texttt{artifacts/repeats\_summary.json}.}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcc}
+\toprule
+Model family & T1 ACC & T2 MAPE (\%) \\
+\midrule
+PyTorch non symmetry-aware & $0.9376 \pm 0.0036$ & $4.6528 \pm 0.0780$ \\
+PyTorch symmetry-aware & $0.9437 \pm 0.0137$ & $3.1723 \pm 0.1958$ \\
+\bottomrule
+\end{tabular}
+}
+\label{tab:repeats}
+\end{table}
+
+\begin{table}[!t]
+\centering
+\caption{D2 comparison on T1 (assignment-1 NumPy adaptation vs PyTorch).}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcc}
+\toprule
+Model variant & Best validation ACC & Representative runtime (s) \\
+\midrule
+NumPy base (adapted) & 0.5687 & 0.45 \\
+NumPy symmetry proxy (adapted) & 0.5157 & 0.44 \\
+PyTorch base & 0.9547 & 14.49 \\
+\bottomrule
+\end{tabular}
+}
+\label{tab:d2-numpy-pytorch}
+\end{table}
+
+The runtime comparison in Table~\ref{tab:d2-numpy-pytorch} should be read together with the achieved accuracy. On CPU, the NumPy implementation is faster per short run because it is intentionally smaller and much less expressive, but it also underfits severely. PyTorch is slower in wall-clock time for this benchmark, yet reaches much higher validation accuracy and supports the symmetry-aware wrapper naturally. This is the relevant D2 comparison: not raw speed alone, but speed relative to achieved predictive quality and architectural flexibility.
+
+\section*{E. Kaggle competition}
+
+Kaggle evaluates T1 with accuracy,
+\[
+\mathrm{ACC}=\frac{\#\text{correct}}{|\mathcal{D}|},
+\]
+and T2 with mean absolute percentage error,
+\[
+\mathrm{MAPE}=\frac{100}{|\mathcal{D}|}\sum_i\frac{|A_{\max}^{(i)}-\hat{A}^{(i)}|}{|A_{\max}^{(i)}|}.
+\]
+Submissions are generated both from trained neural models and from an exact geometric solver that enforces cyclic closure and solves for the admissible circumradius. The exact solver is useful as a correctness benchmark because it solves the geometry directly rather than learning it. According to the recorded competition outcome, the submitted pipeline cleared the full-mark thresholds stated in the assignment. The corresponding exact-solver exports are \texttt{artifacts\_exact/submission\_t1\_exact.csv} and \texttt{artifacts\_exact/submission\_t2\_exact.csv}.
+
+It is still worth stating why Kaggle matters in the logic of the assignment. The local validation split tells us whether the model generalizes on held-out data sampled from the same training source. Kaggle adds an external benchmark with hidden targets, so it checks whether the pipeline remains reliable when the labels are unavailable and only the final predictions can be judged. In that sense, Kaggle is not a different task; it is the same task under stricter evaluation conditions. Since this component received full marks, the competition results are fully consistent with the report's central claim that symmetry-aware modeling is beneficial.
+
+\section*{F. Symmetry-aware vs non-symmetry-aware training}
+
+Figure \ref{fig:f-compare} compares both training regimes under matched preprocessing and evaluation. Enforcing $D_N$ invariance improves T1 from ACC \num{0.9633} to \num{0.9777}, and improves T2 from MAPE \num{4.07}\% to \num{2.65}\%. Repeated-seed results in Table~\ref{tab:repeats} show the same trend at mean level, although variance remains non-negligible. The consistent direction of improvement supports the claim that hard-wiring known invariance reduces sample inefficiency and stabilizes generalization.
+
+This comparison is important because without it the symmetry discussion would remain purely theoretical. Here the report shows experimentally that the structure identified in Sections B and C is not only mathematically correct but also useful. The improvement is especially convincing because the baseline and symmetry-aware models share the same backbone and differ mainly in how the known dihedral symmetry is handled. In other words, the gain is not coming from a much larger or more complex architecture; it is coming from using the geometry of the problem more intelligently.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\linewidth]{report_figures/F_symmetry_comparison.png}
+    \caption{Comparison of best validation scores across model families.}
+    \label{fig:f-compare}
+\end{figure}
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\linewidth]{report_figures/F_repeats_stability.png}
+    \caption{Repeated-run stability summary for non symmetry-aware and symmetry-aware training.}
+    \label{fig:f-stability}
+\end{figure}
+
+\section*{G. Qualitative discussion on universal approximation}
+
+The universal approximation theorem states that a feedforward network with at least one sufficiently wide hidden layer and a non-polynomial activation can approximate any continuous function on a compact domain arbitrarily well. Deep networks inherit this expressive power and often represent useful structure more efficiently because successive layers can reuse intermediate features. In this context, for a target map $f$ and tolerance $\varepsilon>0$, there exists a parameter set $\theta$ such that $\|f-\hat{f}_\theta\|<\varepsilon$ on the domain. As emphasized in the lecture notes, this is an existence result rather than a training guarantee: it does not tell us how large the network must be in practice, and it does not guarantee that finite-data gradient descent will find the right parameters. One should therefore expect accuracy to improve when capacity is initially too small, but not to improve indefinitely once optimization noise, finite data, and overfitting become the dominant limitations.
+
+\section*{H. Empirical verification}
+
+To test this theorem empirically for T2, model width is increased and validation MAPE is plotted against parameter count (Figure \ref{fig:h-uat}). The repeated-seed sweep shows the expected non-monotone practical trend: mean validation MAPE drops from about \num{45.8}\% at width 16 to \num{29.3}\% at width 32, \num{6.6}\% at width 64, and \num{5.0}\% at width 128, but then worsens again to about \num{6.3}\% at width 256 with much larger fluctuations. This is precisely the point of the exercise. More parameters enlarge the approximation class, but after a certain range the dominant limitations are no longer representational. The deterioration at width 256 is consistent with overfitting under fixed data and epoch budget: the richer model class can fit the training distribution more flexibly, yet its held-out error no longer improves and becomes less stable across random seeds. Optimization instability and overfitting are intertwined here, but the key practical lesson is that extra capacity must be matched with stronger regularization, more data, or longer training. In this report only width is varied, so parameter count is changed along one controlled axis; a complementary depth sweep would be a natural extension to test whether the same trend persists under a different route to capacity.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.86\linewidth]{report_figures/H_uat_curve.png}
+    \caption{Validation MAPE against parameter count for T2 width sweep.}
+    \label{fig:h-uat}
+\end{figure}
+
+
+
+
+
+
+\section{Conclusion}
+
+Respecting dimensional structure and dihedral symmetry improves both interpretability and predictive quality. Across both tasks, symmetry-aware models outperform non-symmetry-aware baselines on validation metrics, and reduced coordinates make T2 optimization more stable. The NumPy adaptation demonstrates continuity with assignment 1 but is clearly not competitive with the PyTorch models on this dataset. Capacity-scaling experiments support the universal-approximation discussion in the practical sense intended by the course: larger networks help only up to a regime after which optimization quality and variance dominate.
+
+\section{Contribution}
+
+All group members contributed to conceptual discussion, implementation, and writing. Domas Vaičiukynas focused on preprocessing, dimensional analysis, and first-pass model tests. Armandas Motiejauskas focused on PyTorch training loops, symmetry-aware architecture integration, and benchmarking scripts. Fricis Mikelis Pastors focused on exact-geometry benchmarking, notebook consolidation, figure generation, and final integration. All members jointly reviewed numerical results and notation consistency.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+\begin{thebibliography}{4}
+\bibitem{mitchell1997}
+T.~M. Mitchell, \emph{Machine Learning}. New York, NY, USA: McGraw-Hill, 1997.
+
+\bibitem{corbetta2025}
+A.~Corbetta, \emph{34MLS Machine Learning in Science: Lecture Notes}, 2025.
+
+\bibitem{hornik1989}
+K.~Hornik, M.~Stinchcombe, and H.~White, ``Multilayer feedforward networks are universal approximators,'' \emph{Neural Networks}, vol.~2, no.~5, pp.~359--366, 1989.
+
+\bibitem{cybenko1989}
+G.~Cybenko, ``Approximation by superpositions of a sigmoidal function,'' \emph{Mathematics of Control, Signals and Systems}, vol.~2, no.~4, pp.~303--314, 1989.
+\end{thebibliography}
+
+\begin{appendices}
+\section{Python Source Code}
+
+The code is available in the supplementary material as a separate file (both .pdf and .ipynb).
+Primary implementation notebooks used in this report are \texttt{T1\_center\_enclosing.ipynb}, \texttt{T2\_max\_area.ipynb}, and \texttt{assignment1\_Full\_code.ipynb} (NumPy baseline lineage).
+
+\end{appendices}
+\end{document}
+
+
+

@@ -1,0 +1,771 @@
+\documentclass[conference,compsoc]{IEEEtran}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{subfig}
+\usepackage{amsmath}
+\usepackage{placeins}
+\usepackage{float}
+\usepackage{amssymb}
+\usepackage{comment}
+\usepackage{attachfile2}
+
+
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\setlength{\abovedisplayshortskip}{2pt}
+\setlength{\belowdisplayshortskip}{2pt}
+\usepackage{titlesec}
+
+
+\titlespacing{\section}{0pt}{6pt}{4pt}
+\titlespacing{\subsection}{0pt}{5pt}{3pt}
+\titlespacing{\subsubsection}{0pt}{4pt}{2pt}
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+
+% *** CITATION PACKAGES ***
+%
+\ifCLASSOPTIONcompsoc
+  % IEEE Computer Society needs nocompress option
+  % requires cite.sty v4.0 or later (November 2003)
+  \usepackage[nocompress]{cite}
+\else
+  % normal IEEE
+  \usepackage{cite}
+\fi
+
+% correct bad hyphenation here
+\hyphenation{op-tical net-works semi-conduc-tor}
+
+
+\begin{document}
+%
+% Title
+\title{Fastest fluid layer in the Stokes boundary layer\\
+Group 15}
+
+
+% names and affiliations
+\author{\IEEEauthorblockN{Domas Vaičiukynas}
+\IEEEauthorblockA{2126052\\Applied physics\\
+D.vaiciukynas@student.tue.nl}
+\and
+\IEEEauthorblockN{Armandas Motiejauskas}
+\IEEEauthorblockA{2115700\\Electrical engineering\\
+A.motiejauskas@student.tue.nl}
+\and
+\IEEEauthorblockN{Fricis Mikelis Pastors}
+\IEEEauthorblockA{2089971\\Electrical engineering\\
+f.m.pastors@student.tue.nl}}
+
+
+% make the title area
+\maketitle
+\thispagestyle{plain}
+\pagestyle{plain}
+
+
+\section{Introduction}
+The Stokes boundary layer (SBL) characterizes the oscillatory motion of a viscous fluid near a solid boundary. Unlike steady boundary layers, the SBL exhibits a velocity profile whose maximum does not occur at the wall, but at an intermediate height $z^*$ that depends on the water depth $h$, the oscillation frequency $\omega$, and the kinematic viscosity $\nu$. Determining this height through analytical methods involves nontrivial approximations and numerical procedures. In this assignment, we adopt a data-driven perspective and aim to learn the $(h,\omega,\nu) \mapsto z^*$ mapping using feed-forward neural networks.\\
+The models were trained on the provided dataset and evaluated using the Mean Squared Relative Error (MSRE). Our best performing version achieved an MSRE of $1.4 \times 10^{-6}$, using $2$ hidden layers with $100$ neurons per layer, trained for $50000$ epochs with a learning rate of $10^{-2}$ at first and then $10^{-3}$ towards the end. Two hidden layers were used in the network to achieve a more accurate result as one layer was not enough.
+
+\section{Part 1 - Theoretical aspects}
+
+\subsection*{A - Dimensional analysis and scaling}
+The data used in training this network has been represented in histograms for the variables $h, \omega, \nu, z*$ which can be seen in figure 1.
+\begin{figure}[!t]
+\centering
+\begin{minipage}{0.44\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{h_histogram.png}
+\end{minipage}\hfill
+\begin{minipage}{0.44\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{ω_histogram.png}
+\end{minipage}
+
+\vspace{0.2em}
+
+\begin{minipage}{0.44\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{nu_histogram.png}
+\end{minipage}\hfill
+\begin{minipage}{0.44\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{z_star_histogram.png}
+\end{minipage}
+\caption{Histograms of $h$, $\omega$, $\nu$, and $z^*$ in the training set.}
+\label{fig:hists_2x2}
+\end{figure}
+
+
+Figure~\ref{fig:hists_2x2} shows that all variables span several orders of magnitude, motivating logarithmic scaling.\\
+The problem involves the variables $z^*$, $h$, $\nu$ and $\omega$, whose physical dimensions are respectively $[z^*] = L$, $[h] = L$, $[\nu] = L^2 T^{-1}$ and $[\omega] = T^{-1}$. According to the Buckingham $\pi$ theorem, the number of independent dimensionless groups is therefore $4-2=2$. This implies that the physical behaviour of the system can ultimately be expressed using only two independent dimensionless quantities.
+
+
+The maximum velocity layer height $z^*$ is a three parameter function:
+\begin{equation}
+    f(h ,\omega, \nu) = z^*.
+\end{equation}
+A dimensionally homogeneous formulation is obtained by reducing the input space to the two characteristic length scales $h$ and $\sqrt{\nu/\omega}$:
+\begin{equation}
+    f(h ,\sqrt{\frac{\nu}{\omega}}) = z^*.
+\end{equation}
+
+Since $z^*$ has dimensions of length, the functional dependence of $z^*$ on $h$, $\nu$ and $\omega$ must be homogeneous of degree one with respect to length (for all $\lambda > 0$):
+\begin{equation}
+z^*=f(\lambda h, \lambda \sqrt{\nu/\omega}) = \lambda f(h, \sqrt{\nu/\omega}).
+\end{equation}
+
+An alternative (but equivalent) dimensionally homogeneous formulation can be obtained by choosing a different pair of characteristic length-like inputs. Noting that
+\begin{equation}
+\ell \;=\;\frac{\nu}{\omega h}
+\qquad \Rightarrow \qquad [\ell]=L,
+\end{equation}
+the mapping can also be written as
+\begin{equation}
+f\!\left(h,\frac{\nu}{\omega h}\right)=z^*.
+\end{equation}
+Both inputs scale linearly with length under $(h,\nu,\omega)\mapsto (\lambda h,\lambda^2\nu,\omega)$, and therefore this representation is consistent with degree-1 homogeneity.
+
+
+A fully dimensionless formulation is obtained by normalizing all lengths by the water depth $h$:
+\begin{equation}
+f\!\left(1,\frac{\sqrt{\nu/\omega}}{h}\right) = \frac{z^*}{h}.
+\end{equation}
+
+Defining the dimensionless groups
+\begin{equation}
+\Pi_1 = \frac{z^*}{h}, 
+\qquad 
+\Pi_2 = \frac{\sqrt{\nu/\omega}}{h},
+\end{equation}
+the problem can therefore be expressed in the reduced dimensionless form
+\begin{equation}
+\Pi_1 = F(\Pi_2),
+\end{equation}
+i.e.\ a single-input functional mapping.
+
+Alternatively, choosing the viscous length scale $\sqrt{\nu/\omega}$ as the reference scale leads to the equivalent dimensionless groups
+\begin{equation}
+\tilde{\Pi}_1 = \frac{z^*}{\sqrt{\nu/\omega}}, 
+\qquad 
+\tilde{\Pi}_2 = \frac{h}{\sqrt{\nu/\omega}},
+\end{equation}
+which results in the alternative representation
+\begin{equation}
+\tilde{\Pi}_1 = \tilde{F}(\tilde{\Pi}_2).
+\end{equation}
+Both formulations are mathematically equivalent but highlight different characteristic length scales of the problem. Future reference of dimensionless and dimensionally homogeneous formulations implies the first defined forms. 
+
+\begin{comment}
+A fully dimensionless formulation is then achieved by normalizing these quantities by $z^*$, yielding two dimensionless variables whose relationship is constrained to a single $1$-contour due to the homogeneity of the mapping.
+
+\begin{equation}
+f\left(\frac{h}{z}, \frac{\sqrt{\frac{\nu}{\omega}}}{z}\right) = 1.
+\end{equation}
+\end{comment}
+
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{1-contour.png}
+    \caption{$1$-contour representation of the dataset.}
+    \label{fig:dimless_contour}
+\end{figure}
+
+The 1-contour, which can be seen in figure 2, is derived by dividing the inputs and outputs of \textbf{homogeneous} functions by $z^*$. The data points lie approximately on a single curve, supporting the statement that the dominant physics can be represented by a 1-contour within dimensional homogeneity.
+
+\begin{comment}
+After removing units and scale, all physically valid data points lie on one curve confirming that the system behavior is fully characterized by a 1-contour as a consequence of dimensional homogeneity.\\
+\end{comment}
+
+Following the operational definition of learning by Mitchell (1997), the task $T$
+consists of predicting the height of the fastest fluid layer $z^*$ from the input
+parameters. The experience $E$ is given by a set of annotated samples
+$(h,\omega,\nu)\mapsto z^*$. The performance measure $P$ is defined as the prediction error on unseen data and is quantified by the Mean Square Relative Error (MSRE). A model is said to learn if its performance $P$ improves with increasing experience $E$.
+
+\subsection*{B - Linear regression baselines (homogeneous inputs)}
+
+Using the dimensionally homogenous data obtained in part A of the assignment, a minimalistic linear regression was performed on the data. The regression used two weights to scale the inputs of $h$ and $\sqrt{\nu/\omega}$, as can be seen in the following formula:
+
+\begin{equation}
+        z^* \approx w_0 h + w_1\sqrt{\nu/\omega}.
+\end{equation}
+
+The reason why Formula~(7) can be employed is that both input quantities appearing in the regression model have the same physical units. Specifically, the water depth $h$ and the viscous length scale $\sqrt{\nu/\omega}$ both have dimensions of length, which allows them to be combined linearly without violating dimensional homogeneity. As a result, the linear regression procedure defined by Formula~(7) is physically consistent. 
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{linear network.png}
+    \caption{Results from the performed linear regression.}
+    \label{fig: linear reg norm}
+\end{figure}
+
+The weights $w_0$ and $w_1$ were selected by grid search over $[-5,5]$ with 401 steps, minimizing the MSRE between the linear prediction $z^*_{LR}  = w_0 h + w_1 \sqrt{\nu/\omega}$ and the true values $z^*$. By doing this, the optimal weights were found to be $w_0=-0.025$ and $w_1=3.7$, which produced an MSRE of $0.69\%$. The results can be seen in figure \ref{fig: linear reg norm}.
+
+
+The relative magnitudes of the fitted coefficients reveal that the dominant contribution to $z^*$ arises from the viscous length scale $\sqrt{\nu/\omega}$. The comparatively small value of $w_0$ suggests that the water depth $h$ plays an insignificant role within the linear formulation. This indicates that the minimal model primarily captures one characteristic length scale and therefore lacks sufficient flexibility to reproduce the nonlinear depth-dependent effects observed in the dimensionless contour.
+
+\par\medskip
+Using the generalized linear regression approach resulted in a slight performance improvement. The method used three weights (optimal values were found through grid search but with 81 steps to decrease search time) as shown in the following equation:
+\begin{equation}
+        z^* \approx w_0 h + w_1\sqrt{\nu/\omega} + w_2(h)^{1/2}(\nu/\omega)^{1/4}.
+\end{equation}
+
+The results of this method weren't significantly better than the ones from a linear regression, with an MSRE of $0.599\%$. The weights used to obtain this result were $[0.125, 4.875, -0.875]$ for $[w_0, w_1, w_2]$. The same order of magnitude of the MSPE of both methods indicate that the square root of the inputs is of little significance. The results can be seen in figure \ref{fig: general_linear_reg}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{generallized regression.png}
+    \caption{Results from the performed generalized linear regression.}
+    \label{fig: general_linear_reg}
+\end{figure}
+
+While generalized linear regression extends the minimal linear model through additional nonlinear features, the structure of these terms must be defined in advance. The third term, in particular, must be selected based on prior understanding of the governing physics. As a result, the model’s expressive power is constrained by the chosen third term and cannot adapt autonomously to unknown nonlinear relationships in the data.
+
+\subsection*{C -- Shallow Feed-Forward ReLU Networks}
+
+This section introduces two shallow feed-forward ReLU networks for the fastest-fluid-layer problem. A shallow network here means a network with one hidden layer (i.e., two layers of weights). The dimensional-homogeneous network $N_H$ predicts the physical output $z^{*}$ directly, while the dimensionless network $N_D$ predicts the dimensionless output $\tilde{z}=z^*/h$
+from the dimensionless input $\tilde{x}=\sqrt{\nu/\omega}/h$
+When needed, the physical prediction is recovered as $\hat z^{*}=h\,N_D(\tilde{x})$.
+
+
+A ReLU network is a neural network that uses the rectified linear unit activation function:
+\begin{equation}
+\mathrm{ReLU}(x) = \max(0, x).
+\end{equation}
+
+\subsubsection*{Dimensionless network}
+The dimensionless network $N_D$ uses the dimensionless input $\tilde{x}=\sqrt{\nu/\omega}/h$
+and predicts the dimensionless target $\tilde{x}=z^*/h$.
+
+Biases are often used in such networks. A bias is an additive constant in a layer
+(equivalently, a weight connected to a constant input $1$), and it is trainable.
+Biases break degree-1 homogeneity, but $N_D$ does not need to satisfy a homogeneity constraint
+because its inputs are already dimensionless ratios. In practice, biases can make training easier
+and reduce the number of hidden neurons needed for a good fit, so we include them in $N_D$.
+
+
+\subsubsection*{Dimensional-homogeneous network}
+The inputs for the dimensional homogeneous network are $h$ and $\sqrt{\nu/\omega}$, as described in Section~A. A bias-free ReLU network is positively homogeneous of degree 1 for $\lambda>0$. For a single hidden layer network,
+\begin{equation}
+N_H(x)=\mathrm{ReLU}(xW_1)\,W_3,
+\end{equation}
+with $W_1\in\mathbb{R}^{2\times M}$ and $W_3\in\mathbb{R}^{M\times 1}$, where M is the amount of hidden layers as well as no biases. Since bias-free linear maps and ReLU are both positively homogeneous of degree 1, their composition is also degree-1 homogeneous, so
+\begin{equation}
+N_H(\lambda x)=\lambda N_H(x), \qquad \lambda>0.
+\end{equation}
+Therefore, $N_H$ can satisfy the physical scaling constraint. If biases are added, this homogeneity is lost. 
+Thus, $N_H$ enforces degree-1 homogeneity through a bias-free architecture with dimensional inputs, whereas $N_D$ models the dimensionless relation with a biased network, defined on reduced, dimensionless variables.
+
+\subsubsection*{Network sketches and parameter counting}
+Both networks are standard fully-connected feed-forward networks.
+
+For $N_H$ in case A ($M=2$), there are two inputs, two hidden ReLU neurons, and one output.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\linewidth]{NH_Diagram.png}
+    \caption{Sketch of $N_H$ (case A): two inputs $x_1=\sqrt{\nu/\omega}$ and $x_2=h$, one ReLU layer with 2 neurons, and their pre-activation and activation layers z and a correspondingly, and output $z^{*}$.}
+\end{figure}
+For $N_H$ in case B, the hidden layer has $M\geq 2$ neurons. Since $N_H$ is bias-free, the trainable parameter count ($\Theta_H$) is
+\begin{equation}
+\Theta_H = 2M + M = 3M.
+\end{equation}
+This can be seen from counting all the straight lines connected to 1 neuron. Hence, $\Theta_H = 3M = 6$ for case A (M=2),
+and $\Theta_H = 3M$ for case B.
+
+For $N_D$ in case A ($M=2$), there is one dimensionless input, two hidden ReLU neurons (with biases), and one dimensionless output (with bias).
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\linewidth]{ND_diagram.png}
+    \caption{Sketch of $N_D$ (case A): one input $\tilde{x}=\sqrt{\nu/\omega}/h$ (dimensionless), one ReLU layer with 2 neurons, and their pre-activation and activation layers z and a correspondingly, (biases included), and dimensionless output $z^{*}/h$. The physical prediction is recovered as $\hat z^{*}=h\tilde{z}$.}
+\end{figure}
+
+For $N_D$ in case B, the hidden layer has $M\geq 2$ neurons. With one input, hidden-layer biases, and an output bias, the parameter count is
+\begin{equation}
+\Theta_D = 2M + (M+1) = 3M + 1
+\end{equation}
+This can be seen from counting all the straight lines connected to 1 neuron. And the plus one comes from the bias at the output. Hence, $\Theta_D = 3M + 1 = 7 $ for case A(M=2) and $\Theta_D = 3M + 1$ for case B.
+
+
+\subsubsection*{A response to ``Neural networks feature a universal approximation property''}
+In theory, neural networks can approximate any continuous function on a bounded interval/domain as well as you want,
+as long as you make the network big enough (enough neurons/parameters). 
+But this is mainly a mathematical “there exists a solution” statement: it does not guarantee that training will
+actually find those weights, or that you will get good results with limited data.
+In practice, how hard it is depends a lot on the function.
+
+
+\subsubsection*{Training and performance evaluation}
+Given an annotated dataset, how do we train \textbf{the} neural network and check on the quality of its performance?\\
+First we pre-process the data as explained in part A. Then we split the dataset into training data and evaluation data in for example an 80/20 ratio, so we have a clear signal for when we start to overfit. Only training data is used to update the model, while evaluation data is used to assess performance on unseen inputs. Without this split we could
+make the training error very small without knowing if the network works well on new data.\\
+For the two architectures considered in Part C (one hidden layer, one output), the predicted quantity is different:
+\begin{itemize}
+    \item $N_H$ predicts the physical output $z_p^{*}$, with target $z_t^{*}$.
+    \item $N_D$ predicts the dimensionless output $\tilde{z}_p=z_p^{*}/h$, with target $\tilde{z}_t=z_t^{*}/h$.
+\end{itemize}
+
+\textbf{Appropriate training loss $E$}\\
+Since the physics is scale invariant, the training loss should be dimensionless and invariant under a common rescaling of the physical variables. A standard mean squared error (MSE) on the dimensional quantity $z^{*}$,
+\begin{equation}
+\frac{1}{N}\sum_{i=1}^{N}\left(z_{p}^{*(i)}-z_{t}^{*(i)}\right)^2,
+\end{equation}
+is not scale-invariant - if $z^{*}$ is scaled by $\lambda$ it scales as $\lambda^{2}$. This would make the error depend on the chosen scale.\\
+For this reason we use a relative (normalized) error. A suitable choice is the mean squared relative error (MSRE),
+\begin{equation}
+E \;=\; \frac{1}{N_{\text{train}}}\sum_{i\in \text{train}}
+\left(\frac{z_{p}^{*(i)}-z_{t}^{*(i)}}{z_{t}^{*(i)}}\right)^2.
+\end{equation}
+For $N_D$, the same scale-invariant loss can be evaluated either on the reconstructed physical output $\hat z^{*}=h\hat{\tilde z}$ or directly on the dimensionless target $\tilde z=z^{*}/h$, since the relative error is unchanged by multiplication with $h$. This loss is dimensionless and invariant under the same scaling.
+
+We train the network using mini-batch stochastic gradient descent (SGD). The learning rate, batch size, and number of epochs are tuned based on performance on the evaluation set. Early stopping is applied when the evaluation error $E_{\mathrm{eval}}$ begins to increase relative to the training error $E_{\mathrm{train}}$.
+
+\subsubsection*{SGD vs.\ GD (based on $\Delta w=-\mu\,\partial E/\partial w$)}
+Both gradient descent (GD) and stochastic gradient descent (SGD) use the same basic update rule
+\begin{equation}
+\Delta w = -\mu\,\frac{\partial E}{\partial w}.
+\end{equation}
+
+
+In GD, the loss $E$ is computed over the entire training set, for example
+\begin{equation}
+E = \frac{1}{N_{\text{train}}}\sum_{i=1}^{N_{\text{train}}} E^{(i)}.
+\end{equation}
+So each update uses all training samples to compute the gradient $\partial E/\partial w$. This gives a stable (low-noise)
+update, but each step can be expensive when $N_{\text{train}}$ is large.
+
+
+In SGD we do not use the full dataset to compute the gradient. Instead, at each step we pick a random sample $i$
+(or a small mini-batch $B$) and use it to approximate the full gradient:
+\begin{equation}
+\Delta w \approx -\mu\,\frac{\partial}{\partial w}
+\left(\frac{1}{|B|}\sum_{i=1}^{|B|}E^{(i)}\right)
+\qquad
+\text{(mini-batch SGD).}
+\end{equation}
+This makes each update much cheaper and allows more frequent updates. The downside is that the gradient estimate is
+noisy, so the loss may not decrease smoothly. In practice, this noise can be helpful: it often speeds up training and can help avoid getting stuck at saddle points or poor local minima.
+
+GD and SGD use the same rule $\Delta w=-\mu\,\partial E/\partial w$, but they differ in \emph{how $\partial E/\partial w$ is computed}: The key difference is GD uses the exact gradient from all training samples, while SGD uses an approximate gradient from one sample or a small batch.
+
+
+\subsection*{D - Linear algebra notation and backpropagation}
+
+In this section we write the shallow networks using matrix multiplications, and we derive the gradients of the training error with respect to the weight matrices using backpropagation. The key convention is that inputs are row vectors, so linear layers act as left-multiplications of the form $xW$ (this also generalizes naturally to mini-batches).
+
+\subsubsection*{Shallow networks in matrix notation}
+
+We consider a batch of size $b$.
+
+\paragraph{$N_H$ (homogeneous, no biases).}
+For the homogeneous network, the input has two features:
+\begin{equation}
+x_0 \in \mathbb{R}^{b\times 2},\qquad
+W_1 \in \mathbb{R}^{2\times M},\qquad
+W_3 \in \mathbb{R}^{M\times 1}.
+\end{equation}
+The forward pass is
+\begin{equation}
+x_1 = x_0W_1,\qquad
+x_2 = \mathrm{ReLU}(x_1),\qquad
+x_3 = x_2W_3.
+\end{equation}
+
+\paragraph{$N_D$ (dimensionless, biases allowed).}
+For the dimensionless network, we include biases and use augmented variables. Let $x_0\in\mathbb{R}^{b\times 1}$ be the dimensionless input (e.g.\ $\tilde{x}=\sqrt{\nu/\omega}/h$), and define
+\begin{equation}
+\bar{x}_0 = \bigl[x_0\ \ \mathbf{1}\bigr],\qquad
+\bar{W}_1=
+\begin{bmatrix}
+W_1\\
+b_1
+\end{bmatrix},
+\end{equation}
+\begin{equation}
+\bar{x}_2 = \bigl[x_2\ \ \mathbf{1}\bigr],\qquad
+\bar{W}_3=
+\begin{bmatrix}
+W_3\\
+b_3
+\end{bmatrix}.
+\end{equation}
+Then the forward pass is
+\begin{equation}
+x_1=\bar{x}_0\bar{W}_1,\qquad
+x_2=\mathrm{ReLU}(x_1),\qquad
+x_3=\bar{x}_2\bar{W}_3,
+\end{equation}
+where for $N_D$ the output $x_3$ represents the dimensionless prediction $\tilde z=z^{*}/h$ (and the physical prediction can be reconstructed as $\hat z^{*}=h\,x_3$).
+
+\subsubsection*{Generalisation to multiple hidden layers}
+
+For a network with $L$ hidden layers (same row-vector convention), we alternate linear and ReLU layers:
+\begin{equation}
+\begin{aligned}
+x_1 &= x_0W_1,\\
+x_2 &= \mathrm{ReLU}(x_1),\\
+x_3 &= x_2W_3,\\
+x_4 &= \mathrm{ReLU}(x_3),\\
+&\ \vdots\\
+x_{2L+1} &= x_{2L}W_{2L+1}.
+\end{aligned}
+\end{equation}
+
+To keep matrix products compact with the row-vector convention, we use a \emph{transpose-shape sensitivity}:
+for any layer output $x_j\in\mathbb{R}^{b\times n_j}$, define the standard (usual) gradient
+\begin{equation}
+\nabla_{x_j}E \in \mathbb{R}^{b\times n_j},
+\end{equation}
+and its transpose-shaped version
+\begin{equation}
+G_j \;:=\; (\nabla_{x_j}E)^T \in \mathbb{R}^{n_j\times b}.
+\end{equation}
+Likewise, when we write expressions such as $G_jx_{j-1}$, this gives the \emph{transpose} of the usual weight gradient. We explicitly provide both forms below:
+\[
+G_jx_{j-1} = (\nabla_{W_j}E)^T,
+\qquad
+\nabla_{W_j}E = x_{j-1}^T G_j^T.
+\]
+This avoids ambiguity about matrix shapes.
+
+\paragraph{Backpropagation recursion for $N_H$ (bias-free).}
+Let $\nabla_{x_{2L+1}}E\in\mathbb{R}^{b\times n_{2L+1}}$ be the standard output gradient, and define
+\begin{equation}
+G_{2L+1} := (\nabla_{x_{2L+1}}E)^T \in \mathbb{R}^{n_{2L+1}\times b}.
+\end{equation}
+For example, for a scalar output ($n_{2L+1}=1$) with batch MSRE
+\begin{equation}
+E=\frac{1}{b}\sum_{i=1}^{b}\left(\frac{x_{2L+1}^{(i)}-y^{(i)}}{y^{(i)}}\right)^2,
+\end{equation}
+the standard output gradient is
+\begin{equation}
+\nabla_{x_{2L+1}}E
+=
+\frac{2}{b}\left((x_{2L+1}-y)\oslash y^{\odot 2}\right)\in\mathbb{R}^{b\times 1},
+\end{equation}
+where $\oslash$ and $\odot$ denote element-wise division and multiplication, respectively.
+
+Now consider a linear layer $x_{2k+1}=x_{2k}W_{2k+1}$ with $k=L,L-1,\dots,0$ and
+$W_{2k+1}\in\mathbb{R}^{n_{2k}\times n_{2k+1}}$.
+In transpose-shape form,
+\begin{equation}
+(\nabla_{W_{2k+1}}E)^T \;=\; G_{2k+1}\,x_{2k},
+\qquad
+G_{2k} \;=\; W_{2k+1}\,G_{2k+1}.
+\end{equation}
+Equivalently, in the standard gradient shape,
+\begin{equation}
+\nabla_{W_{2k+1}}E \;=\; x_{2k}^{T}G_{2k+1}^{T},
+\qquad
+\nabla_{x_{2k}}E \;=\; \nabla_{x_{2k+1}}E\,W_{2k+1}^{T}.
+\end{equation}
+
+For each ReLU layer $x_{2k}=\mathrm{ReLU}(x_{2k-1})$ with $k=L,L-1,\dots,1$,
+\begin{equation}
+G_{2k-1}
+\;=\;
+H(x_{2k-1})^{T}\odot G_{2k},
+\end{equation}
+which is equivalent to the standard-shape form
+\begin{equation}
+\nabla_{x_{2k-1}}E
+\;=\;
+\nabla_{x_{2k}}E \odot H(x_{2k-1}).
+\end{equation}
+Here $H(\cdot)$ is the Heaviside step function applied entrywise.
+
+This gives the gradient for every linear layer in the multilayer homogeneous network $N_H$.
+
+
+
+\paragraph{Backpropagation recursion for $N_D$ (biases via augmentation).}
+For a biased linear layer, define
+\begin{equation}
+\bar{x}_{2k}=\bigl[x_{2k}\ \ \mathbf{1}\bigr],\qquad
+\bar{W}_{2k+1}=
+\begin{bmatrix}
+W_{2k+1}\\
+b_{2k+1}
+\end{bmatrix},
+\end{equation}
+so that
+\begin{equation}
+x_{2k+1}=\bar{x}_{2k}\bar{W}_{2k+1}.
+\end{equation}
+
+In transpose-shape form,
+\begin{equation}
+(\nabla_{\bar{W}_{2k+1}}E)^T \;=\; G_{2k+1}\,\bar{x}_{2k}.
+\end{equation}
+Equivalently, in standard gradient shape,
+\begin{equation}
+\nabla_{\bar{W}_{2k+1}}E \;=\; \bar{x}_{2k}^{T}G_{2k+1}^{T}.
+\end{equation}
+
+\textit{Bias-gradient location:} in the standard-shape gradient $\nabla_{\bar{W}_{2k+1}}E$, the \emph{last row} is the gradient with respect to the bias $b_{2k+1}$. In the transpose-shape form $(\nabla_{\bar{W}_{2k+1}}E)^T$, the same bias gradients appear in the \emph{last column}.
+
+When propagating back to $x_{2k}$, only the non-bias block $W_{2k+1}$ contributes:
+\begin{equation}
+G_{2k} \;=\; W_{2k+1}\,G_{2k+1},
+\end{equation}
+equivalently,
+\begin{equation}
+\nabla_{x_{2k}}E \;=\; \nabla_{x_{2k+1}}E\,W_{2k+1}^{T}.
+\end{equation}
+The ReLU step is unchanged:
+\begin{equation}
+G_{2k-1}
+\;=\;
+H(x_{2k-1})^{T}\odot G_{2k},
+\end{equation}
+or, in standard-shape form,
+\begin{equation}
+\nabla_{x_{2k-1}}E
+\;=\;
+\nabla_{x_{2k}}E \odot H(x_{2k-1}).
+\end{equation}
+
+Therefore, the same backpropagation recursion extends to multilayer $N_D$, with biases handled compactly through augmentation.
+
+
+
+\subsubsection*{Shallow-network gradients as a special case ($L=1$)}
+
+For $N_H$ (bias-free shallow network), in transpose-shape form,
+\begin{equation}
+\begin{gathered}
+(\nabla_{W_3}E)^T=G_3x_2,\qquad
+G_2=W_3G_3, \\
+G_1=H(x_1)^T\odot G_2,\qquad
+(\nabla_{W_1}E)^T=G_1x_0.
+\end{gathered}
+\end{equation}
+
+For $N_D$ (biased shallow network, augmented form), in transpose-shape form,
+\begin{equation}
+\begin{gathered}
+(\nabla_{\bar{W}_3}E)^T=G_3\bar{x}_2,\qquad
+G_2=W_3G_3, \\
+G_1=H(x_1)^T\odot G_2,\qquad
+(\nabla_{\bar{W}_1}E)^T=G_1\bar{x}_0.
+\end{gathered}
+\end{equation}
+
+In standard gradient shape, the last rows of $\nabla_{\bar{W}_1}E$ and $\nabla_{\bar{W}_3}E$ are the bias gradients; equivalently, in the transpose-shape quantities used above, the bias gradients appear in the last columns of $(\nabla_{\bar{W}_1}E)^T$ and $(\nabla_{\bar{W}_3}E)^T$.
+
+\section{Part 2 - Implementation and code}
+\subsection*{E -- Training shallow neural networks with backpropagation}
+
+The dataset was first divided into a training and a test set (80:20 ratio), allowing evaluation of whether the learned weights generalize to unseen data.
+
+Initial weights are defined using the function \texttt{init\_weights}, which generates weight matrices of appropriate dimensions for each layer. The values are sampled from a Gaussian distribution with a standard deviation of 0.2.
+
+\begin{lstlisting}[language=Python]
+def init_weights(input_dim, output_dim, sigma=0.2):
+return np.random.normal(0.0, sigma, (input_dim, output_dim))
+\end{lstlisting}
+
+The activation function \texttt{relu} applies an element-wise operation that sets negative values to zero while leaving positive values unchanged.
+
+\begin{lstlisting}[language=Python]
+def relu(input):
+return np.maximum(0, input)
+\end{lstlisting}
+
+Model performance is evaluated using the mean squared relative error, implemented in \texttt{MSRE}. It computes the squared relative difference between prediction and target and returns the average over all elements.
+
+\begin{lstlisting}[language=Python]
+def msre(input, target):
+return np.square((target - input) / target).mean()
+\end{lstlisting}
+
+The function \texttt{predict} performs the forward pass. The input is successively multiplied by the three weight matrices, with ReLU activation applied after the first two layers, producing the final output.
+
+\begin{lstlisting}[language=Python]
+def predict(input, weights):
+[w1, w2, w3] = weights
+x1 = relu(input @ w1)
+x2 = relu(x1 @ w2)
+return x2 @ w3
+\end{lstlisting}
+
+The function \texttt{train\_model} optimizes the network weights by minimizing the MSRE using backpropagation, as desrcibed in section D. The weights are initialized with \texttt{init\_weights}, and lists are created to track training and test loss over time. At the start of each epoch, the data is shuffled to ensure that the samples are processed in a random order during training.
+
+For each training sample, a forward pass is performed through two hidden layers with \texttt{relu} activation to compute the network output. The MSRE is then evaluated, and the backward pass computes the gradients by propagating the error through the layers using the chain rule. The derivative of \texttt{relu} is applied in the hidden layers. Finally, the weights are updated using stochastic gradient descent with learning rate \texttt{lr}. After each epoch, the mean training loss and test loss are stored.
+
+\begin{lstlisting}[language=Python]
+def train_model(
+    num_neurons, epochs, train, test, lr
+): 
+    Defining w1, w2, w3, train_loss, test_loss...
+    for epoch in range(epochs):
+        Shuffling data..
+        for idx in perm:
+            Reshaping the training array for matrix multiplication compatability
+            # Splitting the dataset into input, output...
+            # Forward pass (z1 and z2 - hidden layers, z3 - final output)
+            z1 = x0 @ w1
+            x1 = relu(z1)
+            z2 = x1 @ w2
+            x2 = relu(z2)
+            z3 = x2 @ w3
+
+            Computing error using MSRE...
+            
+            # Backward pass
+            dE_dz3 = 2.0 * (z3 - y) / (np.square(y))
+            dE_dw3 = x2.T @ dE_dz3
+            dE_dx2 = dE_dz3 @ w3.T
+            relu_grad_2 = np.where(z2 > 0, 1.0, 0.0)
+            dE_dz2 = dE_dx2 * relu_grad_2
+            dE_dw2 = x1.T @ dE_dz2
+            dE_dx1 = dE_dz2 @ w2.T
+            relu_grad_1 = np.where(z1 > 0, 1.0, 0.0)
+            dE_dz1 = dE_dx1 * relu_grad_1
+            dE_dw1 = x0.T @ dE_dz1
+            # SGD updates for the weights
+            w3 -= lr * dE_dw3
+            w2 -= lr * dE_dw2
+            w1 -= lr * dE_dw1
+
+        Computing mean training loss for this epoch...
+        Computing and storing test loss...
+    return [[train_loss, test_loss], [w1, w2, w3]]
+\end{lstlisting}
+
+Next, a model was trained using a small-batch approach. In this method, the data is grouped into “batches,” and gradients are computed over each batch instead of individual samples. This improves computational efficiency while still providing a reliable estimate of the true gradient. Compared to single-sample updates, the gradient becomes more stable, and compared to full-batch training, the computation per update is reduced. Since the structure is largely identical to the single-sample implementation, ellipses are used to omit repeated sections of code and avoid unnecessary repetition.
+\begin{lstlisting}[language=Python]
+def train_model_mb(num_neurons, epochs, train, test, batch_size, lr_start, lr_late, switch_epoch):
+    ...
+    for epoch in range(epochs):
+        Using higher LR before switching to a lower LR at a defined number of epochs
+        ...
+        for start in range(0, num_samples, batch_size):
+            batch_idx = perm[start:start + batch_size]
+            batch = train[batch_idx]
+            
+            # Split the data into input and output
+            
+            # Forward pass (same as before)
+            
+            ## Backward pass
+            b = batch.shape[0]
+            dE_dz3 = 2.0 * (z3 - y) / (np.square(y)) / b
+            ...
+
+            SGD updates for the weights with current learning rate
+            ...
+    return [[train_loss, test_loss], [w1, w2, w3]]
+\end{lstlisting}
+
+
+The function \texttt{plot\_behavior} visualizes the performance of the trained model. It compares the true values and predicted values in two ways. First, a scaled contour plot is shown by normalizing the inputs with respect to the true and predicted $z^*$ values. Second, a log–log plot compares predicted versus true outputs, including the identity line for reference. The MSRE is displayed in the figure to quantify the prediction error. The figures are equivalent to figure 3 and 4 described in section B.
+
+
+\texttt{Plot\_epoch} visualizes the training process by plotting the recorded loss values over the epochs. It first ensures that the loss arrays have the correct dimensions, and then displays the training loss and, if provided, the validation loss for comparison.
+\begin{lstlisting}[language=Python]
+def plot_epoch(train_loss, test_loss=None):
+    # Ensure train_loss is a 1D array ...
+
+    plt.figure(figsize=(8, 5))
+    plt.plot(epochs, train_loss, label='training loss')
+
+    #Ensure test_loss is a 1D array ... 
+    
+    plt.plot(epochs, test_loss, label='validation loss')
+
+    ...
+\end{lstlisting}
+
+An alternative version of the model was implemented in which the output is divided by one of the input parameters. Instead of predicting $z^*$ directly, the network is trained to predict $z^*/h$ This reduces the problem to single-input. The network follows a 1-N-N-1 architecture and includes trainable bias terms in each layer. After training, the physical prediction is recovered by multiplying the dimensionless output by h. Although this enforces the expected scaling behavior, it did not improve performance compared to the original formulation of homogeneous training (experiments with identical variables were performed). Hence this version was not used further, but can be seen in the full code, provided in the appendix.
+
+There were many different trial-and-error attempts until the final performance of the system was reached. Experiments with several variables, including neuron amount, epoch number and learning rate were done. It was observed, that higher learning rate introduced better training results but increased the noise, which was minimized by lowering it near the end of training. Furthermore, it was observed that neuron numbers in the range of 24-100 provided better results than other amounts, based on a few tests performed. Finally, a higher epoch number played an important role in achieving better performance but came with the cost of longer run times.
+
+Our best performing version achieved an MSRE of $1.4 \times 10^{-6}$, using $2$ hidden layers with $100$ neurons per layer, trained for $47000$ epochs with a learning rate of $10^{-2}$ at first and then $10^{-3}$ for additional $3000$ epochs. With a batch size of 8.
+There was no overfitting, as training and validation losses are always running close too each other and validation loss does not increase (this can also be seen in the full code, numeral data every 2500 epochs show, that both errors continue to decrease throughout the whole iteration). However, a lot of noise can be seen, which is expected for a higher learning rate. The result can be seen in figure 7.  
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{training curve.png}
+    \caption{Absence of overfitting.}
+    \label{fig: overfitting}
+\end{figure}
+
+\section{Conclusion}
+
+To summarize, we implemented and trained a two-hidden-layer feedforward network using mini-batch SGD with an MSRE loss and obtained stable low train errors with no clear overfitting. Better training performance could have been reached with more trial-and-error exploration, considering the optimal amount of neurons, network layers, epochs and computation models. However, an error of $1.4 \times 10^{-6}$ is a pleasing result for this project.
+\section{Contribution}
+
+Domas Vaičiukynas was responsible for implementations of sections A and B. Also, for the descriptions of the code functions in part E.
+
+Fricis Mikelis Pastors was responsible for the sections of C and D.
+
+Armandas Motiejauskas was responsible for implementing the code for Parts E and F, as well as reviewing (CD) and editing (AB) the other sections of the project.
+
+% references section
+
+% can use a bibliography generated by BibTeX as a .bbl file
+% BibTeX documentation can be easily obtained at:
+% http://mirror.ctan.org/biblio/bibtex/contrib/doc/
+% The IEEEtran BibTeX style support page is at:
+% http://www.michaelshell.org/tex/ieeetran/bibtex/
+%\bibliographystyle{IEEEtran}
+% argument is your BibTeX string definitions and bibliography database(s)
+%\bibliography{IEEEabrv,../bib/paper}
+%
+% <OR> manually copy in the resultant .bbl file
+% set second argument of \begin to the number of references
+% (used to reserve space for the reference number labels box)
+\begin{thebibliography}{1}
+
+\bibitem{corbetta2025}
+A.~Corbetta, \emph{3EBX0 -- Machine Learning for Science: Lecture Notes Addendum}, 
+lecture notes, Feb.~19, 2025.
+
+\end{thebibliography}
+\begin{appendices}
+\section{Python Source Code}
+
+The code is available in the supplementary material as a seperate file (both .pdf and .ipynb)
+
+\end{appendices}
+
+
+%---------------------Comment section----------------
+% For A maybe include a last formula for F(x1) = y (no bias)
+%
+%
+%
+
+
+% that's all folks
+\end{document}
+
+
+

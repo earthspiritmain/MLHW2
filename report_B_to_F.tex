@@ -1,0 +1,321 @@
+\documentclass[conference,compsoc]{IEEEtran}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{subfig}
+\usepackage{amsmath}
+\usepackage{placeins}
+\usepackage{float}
+\usepackage{amssymb}
+\usepackage{comment}
+\usepackage{attachfile2}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{siunitx}
+
+
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\setlength{\abovedisplayshortskip}{2pt}
+\setlength{\belowdisplayshortskip}{2pt}
+\usepackage{titlesec}
+
+
+\titlespacing{\section}{0pt}{6pt}{4pt}
+\titlespacing{\subsection}{0pt}{5pt}{3pt}
+\titlespacing{\subsubsection}{0pt}{4pt}{2pt}
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+
+% *** CITATION PACKAGES ***
+%
+\ifCLASSOPTIONcompsoc
+  % IEEE Computer Society needs nocompress option
+  % requires cite.sty v4.0 or later (November 2003)
+  \usepackage[nocompress]{cite}
+\else
+  % normal IEEE
+  \usepackage{cite}
+\fi
+
+% correct bad hyphenation here
+\hyphenation{op-tical net-works semi-conduc-tor}
+
+
+\begin{document}
+%
+% Title
+\title{Machine learning properties of polygonal fences\\
+Group 15}
+
+
+% names and affiliations
+\author{\IEEEauthorblockN{Domas Vaičiukynas}
+\IEEEauthorblockA{2126052\\Applied physics\\
+D.vaiciukynas@student.tue.nl}
+\and
+\IEEEauthorblockN{Armandas Motiejauskas}
+\IEEEauthorblockA{2115700\\Electrical engineering\\
+A.motiejauskas@student.tue.nl}
+\and
+\IEEEauthorblockN{Fricis Mikelis Pastors}
+\IEEEauthorblockA{2089971\\Electrical engineering\\
+f.m.pastors@student.tue.nl}}
+
+
+% make the title area
+\maketitle
+\thispagestyle{plain}
+\pagestyle{plain}
+
+
+\section{Introduction}
+
+This report studies machine learning properties of polygonal fences for two supervised tasks defined on cyclic side-length data with variable number of edges $N\in\{5,7,9\}$. Task T1 is binary classification of whether the maximum-area cyclic realization is center-enclosing (CE) or non-center-enclosing (NCE), and task T2 is regression of the maximal enclosed area $A_{\max}$. The central theme of the report is that dimensional analysis and symmetry analysis are not cosmetic post-processing steps but primary modeling constraints that should be enforced already at the level of feature coordinates, architecture, and loss definition. We therefore combine lecture-note formalism on homogeneous scaling and invariant representations with an implementation pipeline that compares non symmetry-aware and hard-wired symmetry-aware models, and we benchmark learned predictors against an exact geometry solver.
+
+The implementation is provided in two dedicated notebooks, one for each task, and supports baseline PyTorch training, symmetry-aware variants, and NumPy adaptation from assignment 1. We also include repeated-seed analyses and parameter-scaling experiments to make the performance discussion statistically meaningful instead of relying on single training trajectories. The objective is not only to achieve strong Kaggle submissions, but to show that the final model behavior is consistent with the structure of the underlying physical-geometric mapping.
+
+\section*{A. Tasks T1 and T2 as learning problems}
+
+Using Mitchell's framework, both tasks are supervised function-approximation problems with performance measured on withheld data. For T1, the experience $E$ is a labeled dataset of side-length tuples and CE/NCE labels, the task $T$ is binary classification, and the performance metric $P$ is accuracy (and Kaggle leaderboard score based on ACC). For T2, $E$ is the same input structure with scalar area labels, $T$ is regression of a continuous target, and $P$ is measured by MAPE. Conceptually, T1 asks for a decision boundary over orbit classes of side-length configurations, whereas T2 asks for a quantitatively accurate approximation of a smooth but strongly scale-dependent map.
+
+The variable input size $N\in\{5,7,9\}$ creates a representation challenge. Three principal strategies are available. The first is padding with masks to a fixed maximum length, which preserves ordering information and enables shared models; this is the strategy used in our PyTorch pipeline. The second is canonical reduction into a fixed set of invariant summary features, which is compact but may lose adjacency-sensitive information if over-compressed. The third is training separate models per $N$ and combining them at inference time, which can simplify each subproblem but sacrifices parameter sharing and may underuse cross-$N$ patterns. In this report we use masked padding for the main experiments and discuss canonicalized variants in the NumPy adaptation.
+
+The two tasks also differ in target geometry. T1 is dimensionless and invariant under global rescaling of all side lengths, while T2 is homogeneous of degree two under the same transformation. This difference directly affects model outputs and losses: T1 naturally uses classification losses on logits, while T2 benefits from reduced coordinates and nonnegative output parameterizations. The result is that T2 is usually more sensitive to optimization hyperparameters and calibration errors, while T1 is more sensitive to class-boundary sharpness and symmetry handling.
+
+
+
+
+\section*{B. Dimensionality, scaling, and homogeneity}
+
+Following the notation and modeling recipe from the lecture notes, we write each sample as an input vector $\mathbf{x}=(l_0,\ldots,l_{N-1})$ and target $z^*=f(\mathbf{x})$, with $N\in\{5,7,9\}$. For T1 the target is binary, $z^*_{\mathrm{CE}}\in\{0,1\}$, while for T2 the target is the maximal area $z^*_{A}=A_{\max}$. The key dimensional statement is that $z^*_{\mathrm{CE}}$ is dimensionless and scale-invariant, whereas $z^*_{A}$ is homogeneous of degree two in $\mathbf{x}$, i.e. $f_A(\lambda\mathbf{x})=\lambda^2 f_A(\mathbf{x})$ for $\lambda>0$. In the lecture-note language, T2 is therefore best cast in homogeneous coordinates first and can then be rendered dimensionless with a physically meaningful yardstick. Using the perimeter $P=\sum_i l_i$ as yardstick, we define $\tilde{\mathbf{x}}=\mathbf{x}/P$ and $\tilde{z}^*_A=z^*_A/P^2$, which is the exact analog of the dimensional-to-dimensionless conversion strategy used throughout the notes.
+
+The data visualization supports this formulation. The dataset is balanced over the three values of $N$, and the reduced target $\tilde{z}^*_A$ is compactly distributed across all subsets, which is favorable for numerical optimization. Figure \ref{fig:b-stats} summarizes these properties and Figure \ref{fig:b-scaling} confirms the homogeneous scaling trend by showing that $A_{\max}$ follows the expected $P^2$ envelope. This directly matches the lecture-note principle that one should first cast the learning problem in homogeneous form, then exploit scale invariance through reduced variables when convenient.
+
+The second ingredient is symmetry. Let $g\in D_N$ act on $\mathbf{x}$ by cyclic permutation and reversal of side ordering. For both tasks we have $f(g\mathbf{x})=f(\mathbf{x})$, so the target is invariant on each group orbit. In the lecture-note terminology, this is exactly the type of input transformation that should be hard wired whenever possible. Hence the effective learning problem is not fitting $f$ on raw ordered tuples, but fitting an invariant map on equivalence classes induced by the $D_N$ action.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{B_dataset_stats.png}
+    \caption{Dataset-level statistics relevant to dimensional analysis and scaling behavior.}
+    \label{fig:b-stats}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.74\linewidth]{B_scaling_scatter.png}
+    \caption{Empirical scaling relation between area and perimeter squared for different $N$.}
+    \label{fig:b-scaling}
+\end{figure}
+
+\section*{C. Invariance and equivariance}
+
+As emphasized in the lecture notes, once the relevant invariances are identified the central design decision is whether to disambiguate, augment, or hard wire. We used all three in a controlled way: a canonicalized NumPy proxy for quick baselines, data shuffling/augmentation for robustness, and a hard-wired invariant architecture for the main symmetry-aware models. Formally, if $\mathcal{O}(\mathbf{x})=\{g\mathbf{x}\,|\,g\in D_N\}$ is the dihedral orbit, then the hard-wired predictor is defined as $\hat{f}_{\mathrm{inv}}(\mathbf{x})=\frac{1}{|\mathcal{O}(\mathbf{x})|}\sum_{g\in D_N}\hat{f}(g\mathbf{x})$. This is exactly invariant by construction and follows the same logic as the lecture-note recommendation to redesign coordinates or architecture so invariances become intrinsic to the model rather than an afterthought.
+
+In implementation terms, the base predictor is a feedforward ReLU network acting on a homogeneous feature vector derived from $\mathbf{x}$, the valid-edge mask, and normalized size metadata. For T1 we train $\hat{f}_{\mathrm{CE}}$ as a classifier and threshold its sigmoid output. For T2 we train on the reduced target $\tilde{z}^*_A$ and reconstruct dimensional area by $\hat{z}_A=P^2\hat{\tilde{z}}_A$. This keeps the training objective aligned with the homogeneous/dimensionless decomposition used in the notes and substantially improves numerical conditioning.
+
+\section*{D. Python implementation}
+
+The implementation follows the lecture-note workflow from ``determine complete inputs'' to ``analyze train/test errors over epochs.'' We first merged the three training files into one supervised dataset, constructed homogeneous and reduced representations, and then trained both a baseline map $\hat{f}$ and an invariant map $\hat{f}_{\mathrm{inv}}$. The final code is organized in two notebooks, \texttt{T1\_center\_enclosing.ipynb} and \texttt{T2\_max\_area.ipynb}, each containing full data loading, modeling, training, evaluation, and submission export. We logged train/validation trajectories each epoch to diagnose underfitting or instability in exactly the way proposed in the notes. On T1, both PyTorch models generalized well, and the hard-wired invariant model improved best validation accuracy from \num{0.9633} to \num{0.9777}. On T2, after stabilizing hyperparameters, the invariant run improved best validation MAPE from \num{4.07}\% to \num{2.65}\%.
+
+For the NumPy section we directly reused the notation and code style of \texttt{Full\_code.ipynb}. The network is written as a sequence of affine maps and ReLU transforms with explicit parameter sets $(W^{(1)},b^{(1)}),(W^{(2)},b^{(2)}),(W^{(3)},b^{(3)})$, and gradients are derived analytically and propagated layer by layer. The three training routines in that notebook, \texttt{train\_model}, \texttt{train\_model\_mb}, and \texttt{train\_model\_dim}, were retained as the conceptual backbone for adaptation to fence data. In this adapted setting, NumPy serves as a transparent reference implementation and as a direct bridge from assignment 1 to assignment 2, while PyTorch is used for the highest-performing models.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[t]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{D_t1_learning_curves.png}
+        \caption{T1 validation accuracy}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{D_t2_learning_curves.png}
+        \caption{T2 validation MAPE}
+    \end{subfigure}
+    \caption{Learning trajectories of baseline and symmetry-aware PyTorch models.}
+    \label{fig:d-curves}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Repeated-seed performance (mean $\pm$ std) from \texttt{artifacts/repeats\_summary.json}.}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcc}
+\toprule
+Model family & T1 ACC & T2 MAPE (\%) \\
+\midrule
+PyTorch non symmetry-aware & $0.9376 \pm 0.0036$ & $4.6528 \pm 0.0780$ \\
+PyTorch symmetry-aware & $0.9437 \pm 0.0137$ & $3.1723 \pm 0.1958$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\section*{E. Kaggle competition}
+
+For Kaggle submission we generated predictions with both learned models and an exact geometric reference map $f_{\mathrm{exact}}(\mathbf{x})$, obtained by enforcing cyclic-polygon closure constraints and solving for the admissible circumradius. In lecture-note terms, this provides a deterministic ``grounded model'' against which function-approximation quality can be assessed. The exact route reached training ACC \num{1.0000} for T1 and training MAPE near machine precision for T2 (\num{1.19e-13}\%), and we used it to produce \texttt{artifacts\_exact/submission\_t1\_exact.csv} and \texttt{artifacts\_exact/submission\_t2\_exact.csv}. The neural models remain essential for the assignment objective because they demonstrate supervised learning under homogeneity and symmetry constraints; the exact solver is presented as a benchmark and validation tool.
+
+\section*{F. Symmetry-aware vs non-symmetry-aware training}
+
+Figure \ref{fig:f-compare} compares non symmetry-aware versus hard-wired invariant training in the same notation framework. For T1, enforcing $D_N$ invariance improves the learned approximation to $f_{\mathrm{CE}}$ from ACC \num{0.9633} to \num{0.9777}. For T2, enforcing the same invariance on the reduced regression map improves MAPE from \num{4.07}\% to \num{2.65}\%. This is fully consistent with the lecture-note principle that known invariances should be encoded in the model representation rather than left for optimization to rediscover.
+
+The NumPy-vs-PyTorch comparison leads to the same conclusion: transparent hand-coded gradient descent is highly useful for understanding and for documenting the derivations, but the best practical performance is obtained when homogeneous coordinates, invariant architecture, and scalable optimization are combined. In short, the B--F pipeline works best when dimensional analysis and symmetry analysis are treated as first-class modeling steps, exactly as prescribed in the lecture notes.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{F_symmetry_comparison.png}
+    \caption{Comparison of best validation scores across model families.}
+    \label{fig:f-compare}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{F_repeats_stability.png}
+    \caption{Repeated-run stability summary for non symmetry-aware and symmetry-aware training.}
+    \label{fig:f-stability}
+\end{figure}
+
+\section*{G. Qualitative discussion on universal approximation}
+
+The universal approximation theorem states that feedforward neural networks with non-polynomial activations, including ReLU networks, can approximate continuous functions on compact domains to arbitrary precision provided sufficient representational capacity. In the notation used here, this means that for the target map $z^*=f(\mathbf{x})$ and any tolerance $\varepsilon>0$, there exists a network $\hat{f}_\theta$ such that $\|f-\hat{f}_\theta\|<\varepsilon$ on the domain of interest. The theorem is existential and non-constructive: it guarantees representability but does not guarantee that gradient-based training with finite data and finite compute will discover the required parameters.
+
+Practically, approximation improves as capacity, data richness, and optimization quality are increased together. It does not improve indefinitely in finite experiments because statistical error, optimization error, and model variance impose a practical floor. In over-parameterized regimes, performance may still improve if optimization remains stable, but fluctuations across random seeds can increase and regularization/hyperparameter sensitivity becomes more pronounced. Therefore, in assignment practice, the theorem motivates systematic scaling tests rather than blind network growth.
+
+\section*{Summary table for B--F}
+
+\begin{table}[H]
+\centering
+\caption{Main quantitative outcomes used in sections D--F.}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llc}
+\toprule
+Task & Model & Best validation metric \\
+\midrule
+T1 & PyTorch non symmetry-aware & ACC = 0.9633 \\
+T1 & PyTorch symmetry-aware & ACC = 0.9777 \\
+T1 & NumPy non symmetry-aware & ACC = 0.5687 \\
+T1 & NumPy symmetry proxy & ACC = 0.5670 \\
+T2 & PyTorch non symmetry-aware & MAPE = 4.0698\% \\
+T2 & PyTorch symmetry-aware & MAPE = 2.6509\% \\
+T1 exact benchmark & Geometry solver & ACC = 1.0000 \\
+T2 exact benchmark & Geometry solver & MAPE = 1.19e-13\% (train) \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\section*{H. Empirical verification}
+
+To empirically test the approximation-capacity claim, we trained T2 non symmetry-aware models with increasing width and tracked validation MAPE as a function of approximate parameter count. The sweep results are stored in \texttt{artifacts/uat\_t2.json} and visualized in Figure \ref{fig:h-uat}. The trend is clear in the low-to-mid capacity regime: moving from small to moderate width strongly reduces error, confirming that insufficient capacity is a dominant error source there. Around intermediate widths, the curve begins to flatten and run-to-run spread becomes more visible, which indicates that optimization variance and finite training budget become competitive with approximation error.
+
+This empirical behavior is consistent with the lecture-note interpretation of universal approximation as a representational possibility rather than a guarantee of monotonic practical gains. In particular, the high-width points show larger fluctuations under fixed epoch budget, suggesting that stronger regularization or longer training schedules are needed to consistently realize their theoretical potential. Together with the repeated-seed table in Section D, this supports a nuanced conclusion: increasing parameter count helps up to a practical regime, after which stability controls become as important as raw capacity.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\linewidth]{H_uat_curve.png}
+    \caption{Validation MAPE against parameter count for T2 width sweep.}
+    \label{fig:h-uat}
+\end{figure}
+
+
+
+
+
+
+\section{Conclusion}
+
+The main conclusion is that respecting the problem structure improves both scientific interpretability and predictive performance. For T1, hard-wired dihedral invariance improves the learned CE map over the non symmetry-aware baseline. For T2, the same invariance strategy improves MAPE once optimization is stabilized, and the regression quality is further clarified by expressing targets in reduced homogeneous coordinates. Across both tasks, the best empirical behavior appears when dimensional analysis, symmetry constraints, and scalable optimization are treated as a single design package rather than independent choices.
+
+From a methodological perspective, the exact geometry solver is useful as a deterministic reference and validation tool, while neural models remain the central assignment deliverable because they demonstrate how to learn the target mapping from data under physically motivated constraints. The repeated-run analysis shows that conclusions are robust at the trend level even when run-to-run fluctuations are present. Finally, the universal approximation experiments indicate improved approximation with increased capacity up to a practical regime after which optimization variance and training budget become limiting factors.
+
+\section{Contribution}
+
+All group members contributed to conceptual discussion, implementation, and report writing. Domas Vaičiukynas focused on data preprocessing, dimensional analysis, and first-pass modeling tests. Armandas Motiejauskas focused on PyTorch training loops, symmetry-aware architecture integration, and benchmarking scripts. Fricis Mikelis Pastors focused on exact geometry benchmarking, notebook consolidation, figure generation, and final report integration. All members jointly reviewed the final numerical results and text consistency.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+% references section
+
+% can use a bibliography generated by BibTeX as a .bbl file
+% BibTeX documentation can be easily obtained at:
+% http://mirror.ctan.org/biblio/bibtex/contrib/doc/
+% The IEEEtran BibTeX style support page is at:
+% http://www.michaelshell.org/tex/ieeetran/bibtex/
+%\bibliographystyle{IEEEtran}
+% argument is your BibTeX string definitions and bibliography database(s)
+%\bibliography{IEEEabrv,../bib/paper}
+%
+% <OR> manually copy in the resultant .bbl file
+% set second argument of \begin to the number of references
+% (used to reserve space for the reference number labels box)
+\begin{thebibliography}{1}
+
+\bibitem{corbetta2025}
+A.~Corbetta, \emph{3EBX0 -- Machine Learning for Science: Lecture Notes Addendum}, 
+lecture notes, Feb.~19, 2025.
+
+\end{thebibliography}
+\begin{appendices}
+\section{Python Source Code}
+
+The code is available in the supplementary material as a seperate file (both .pdf and .ipynb)
+Primary implementation notebooks used in this report are \texttt{T1\_center\_enclosing.ipynb}, \texttt{T2\_max\_area.ipynb}, and \texttt{Full\_code.ipynb} (NumPy baseline lineage).
+
+\end{appendices}
+
+
+%---------------------Comment section----------------
+% For A maybe include a last formula for F(x1) = y (no bias)
+%
+%
+%
+
+
+% that's all folks
+\end{document}
+
+
+
